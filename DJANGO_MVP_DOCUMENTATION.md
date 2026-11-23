@@ -32,7 +32,11 @@ O backend em Django foi desenvolvido para atender às exigências metodológicas
     ├── tests.py                       # 14 testes unitários automatizados (100% aprovados)
     │
     └── services/                      # Camada de Serviços Desacoplados
-        ├── tiktok_service.py          # Normalização de URLs e integração oficial TikTok API v2
+        ├── postzen_client.py          # Cliente HTTP PostZen (Bearer POSTZEN_API_KEY, cache, retry)
+        ├── postzen_accounts.py        # Perfis, fluxo OAuth /v1/connect/tiktok e contas conectadas
+        ├── postzen_analytics.py       # Métricas de vídeos, account-insights e seguidores
+        ├── postzen_comments.py        # Leitura de comentários (TikTok for Business)
+        ├── tiktok_service.py          # Normalização de URLs e consulta exclusiva via PostZen
         ├── statistics_service.py      # Cálculos determinísticos, médias, medianas, IQR e taxas
         ├── fact_check_service.py      # Checagem de alegações com Base Forense Nacional e Gemini
         └── ai_analysis_service.py     # Classificação pericial nas 5 categorias oficiais pt-BR
@@ -76,7 +80,7 @@ Armazena métricas públicas e transcrições dos vídeos:
 Registra o laudo pericial gerado a cada consulta:
 - `report_id`: Código identificador do dossiê (`report_YYYYMMDD_HHMMSS`)
 - `profile`: Chave estrangeira para `TikTokProfile`
-- `data_source`: Fonte dos dados (`tiktok_display_api`, `sandbox_dataset`, `manual_input`)
+- `data_source`: Fonte dos dados (`postzen_api`, `sandbox_dataset`, `manual_input`)
 - `is_demo`: Booleano identificando se foi executado com amostragem didática
 - `sample_size`: Quantidade de vídeos auditados
 - `average_views`: Média aritmética de visualizações
@@ -136,11 +140,12 @@ Diagnóstico e status de prontidão da infraestrutura:
   },
   "tiktok": {
     "configured": false,
+    "provider": "PostZen",
+    "exclusiveProvider": true,
     "mode": "sandbox_curated",
-    "apiVersion": "v2",
-    "permissionsRequired": ["user.info.basic", "user.info.profile", "user.info.stats", "video.list"],
-    "researchApiEligible": false,
-    "termsCompliance": "Anti-scraping strictly respected"
+    "apiVersion": "PostZen v1",
+    "oauthConnectEndpoint": "/api/integrations/postzen/connect/url/",
+    "termsCompliance": "Anti-scraping strictly respected; PostZen exclusive provider"
   }
 }
 ```
@@ -190,9 +195,12 @@ Cálculo puro e determinístico de métricas agregadas:
 - **Retorno:** Médias, medianas, desvio padrão, IQR, fórmula de `views_to_followers_ratio` e limitações amostrais.
 
 ### 3.5. `POST /api/tiktok/profile`
-Obtenção e normalização de vídeos e perfil do TikTok a partir de URL ou username com conformidade OAuth v2.
+Normalização de vídeos e perfil do TikTok a partir de URL ou `@username`, consultando exclusivamente contas autorizadas via PostZen ou fallback transparente (`manual_input` / `sandbox_dataset`).
 
-### 3.6. `GET /api/history`
+### 3.6. `GET /api/integrations/postzen/*`
+Endpoints de integração exclusiva PostZen: `status/`, `profiles/`, `connect/url/`, `connect/callback/`, `accounts/`, `analytics/`, `followers/` e `comments/`.
+
+### 3.7. `GET /api/history`
 Consulta os dossiês e auditorias previamente gravados no banco de dados SQLite via Django ORM.
 
 ---
@@ -235,5 +243,5 @@ Acesse o painel em: `http://127.0.0.1:5001/admin/`
    - *Ressalva Metodológica:* Não reflete proporção de seguidores alcançados, dado que o algoritmo de recomendação do TikTok ("Para Você" / FYP) entrega conteúdos para usuários não seguidores.
 2. **Classificação nos 5 Vereditos de Integridade:**
    - Previne termos sensacionalistas e garante imparcialidade conforme preceitos do Marco Civil da Internet (Lei 12.965/2014) e da Lei Geral de Proteção de Dados (LGPD).
-3. **Respeito aos Termos de Serviço da TikTok Developer Platform:**
-   - Repúdio ao *web scraping* não autorizado; distinção clara entre Display API (dados autorizados do titular) e Research API (pesquisa acadêmica formal).
+3. **Respeito aos Termos de Serviço e Integração Exclusiva via PostZen:**
+   - Repúdio ao *web scraping* não autorizado e eliminação de credenciais diretas do TikTok; acesso a contas e métricas realizado exclusivamente mediante autorização OAuth do titular via **PostZen** (somente leitura) ou submissão manual para auditoria factual.

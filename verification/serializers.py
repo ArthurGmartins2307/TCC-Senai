@@ -170,3 +170,49 @@ class InvestigationReportSerializer(serializers.ModelSerializer):
             'investigatedAt': obj.created_at.strftime('%d/%m/%Y %H:%M:%S'),
             'sourcesCount': sum(c.sources.count() for c in claims)
         }
+
+
+class PostZenAnalyticsQuerySerializer(serializers.Serializer):
+    """Valida parâmetros de consulta para GET /api/integrations/postzen/analytics/."""
+    accountId = serializers.CharField(required=False, allow_blank=True, max_length=128)
+    postId = serializers.CharField(required=False, allow_blank=True, max_length=128)
+    fromDate = serializers.CharField(required=False, allow_blank=True, max_length=64)
+    toDate = serializers.CharField(required=False, allow_blank=True, max_length=64)
+    page = serializers.IntegerField(required=False, min_value=1, default=1)
+    limit = serializers.IntegerField(required=False, min_value=1, max_value=100, default=20)
+    sortBy = serializers.CharField(required=False, allow_blank=True, max_length=64)
+    order = serializers.ChoiceField(required=False, choices=['asc', 'desc'], allow_blank=True)
+    includeInsights = serializers.BooleanField(required=False, default=True)
+    refresh = serializers.BooleanField(required=False, default=False)
+
+
+class PostZenFollowersQuerySerializer(serializers.Serializer):
+    """Valida parâmetros de consulta para GET /api/integrations/postzen/followers/."""
+    accountId = serializers.CharField(required=False, allow_blank=True, max_length=128)
+    fromDate = serializers.CharField(required=False, allow_blank=True, max_length=64)
+    toDate = serializers.CharField(required=False, allow_blank=True, max_length=64)
+    granularity = serializers.ChoiceField(
+        required=False,
+        choices=['daily', 'weekly', 'monthly', 'day', 'week', 'month'],
+        allow_blank=True
+    )
+    refresh = serializers.BooleanField(required=False, default=False)
+
+
+class PostZenCommentsQuerySerializer(serializers.Serializer):
+    """Valida parâmetros de consulta para GET /api/integrations/postzen/comments/."""
+    accountId = serializers.CharField(required=False, allow_blank=True, max_length=128)
+    postId = serializers.CharField(required=False, allow_blank=True, max_length=128)
+    page = serializers.IntegerField(required=False, min_value=1, default=1)
+    limit = serializers.IntegerField(required=False, min_value=1, max_value=100, default=20)
+    cursor = serializers.CharField(required=False, allow_blank=True, max_length=256)
+    refresh = serializers.BooleanField(required=False, default=False)
+
+
+class PostZenConnectUrlQuerySerializer(serializers.Serializer):
+    """Valida parâmetros para GET /api/integrations/postzen/connect/url/."""
+    profileId = serializers.CharField(required=False, allow_blank=True, max_length=128)
+    accountId = serializers.CharField(required=False, allow_blank=True, max_length=128)
+    redirectUrl = serializers.URLField(required=False, allow_blank=True, max_length=512)
+
+

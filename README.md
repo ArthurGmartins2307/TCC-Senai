@@ -23,19 +23,16 @@
 
 ---
 
-## 📱 Avaliação das APIs Oficiais do TikTok
+## 📱 Integração Oficial TikTok via PostZen (Provedor Exclusivo)
 
-Em conformidade com as diretrizes do projeto, não se assume que qualquer perfil ou vídeo de terceiro pode ser consultado anonimamente sem autorização:
+Em conformidade com as diretrizes do projeto e os termos da plataforma, o **Fato ou Farsa** não utiliza credenciais diretas da API do TikTok (`TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_ACCESS_TOKEN`) nem realiza *web scraping*:
 
-1. **TikTok Display API (`https://open.tiktokapis.com/v2/`):**
-   - **Escopo:** Exibe perfil e vídeos do *próprio usuário autenticado* que concedeu permissão via TikTok Login Kit.
-   - **Permissões necessárias:** `user.info.basic`, `user.info.profile`, `user.info.stats`, `video.list`.
-   - **Restrição:** Não permite consultar vídeos de criadores de terceiros que não autorizaram a aplicação.
-2. **TikTok Research API:**
-   - **Escopo:** Permite consultas amplas de interesse público a dados de vídeos e tendências.
-   - **Restrição e Elegibilidade:** Restrita a pesquisadores acadêmicos filiados a instituições sem fins lucrativos em regiões elegíveis (EUA/UE), sujeita a submissão formal de projeto, contrato jurídico e aprovação manual pela equipe do TikTok.
-3. **Fluxo de Fallback (Entrada Manual & Validação Cruzada):**
-   - Permite que qualquer cidadão ou analista insira a legenda, a transcrição do áudio ou a alegação central do vídeo para investigação imediata com busca de evidências e checagem cruzada via IA.
+1. **Provedor Exclusivo — PostZen API (`https://api.postzen.dev`, prefixo `/v1`):**
+   - **Escopo:** Conecta contas TikTok via fluxo OAuth oficial do PostZen (`GET /v1/profiles` → `GET /v1/connect/tiktok` → callback) e lê exclusivamente dados autorizados pelo titular da conta.
+   - **Operação Estritamente Somente Leitura:** A plataforma consome apenas endpoints de leitura (perfis, contas, métricas de publicações, insights `TikTok for Business`, histórico de seguidores e leitura de comentários). Publicação, agendamento, resposta a comentários, moderação e curtidas permanecem bloqueados.
+   - **Separação Metodológica:** O PostZen fornece contexto de conta e engajamento; a checagem factual continua sendo executada de forma independente pelo motor forense (Gemini + Search Grounding + bases regulatórias ANVISA/CFM/CVM/Lupa/Aos Fatos).
+2. **Fluxo de Fallback Transparente (Entrada Manual & Base Curada):**
+   - Para vídeos ou perfis públicos sem autorização OAuth conectada no PostZen, o usuário pode colar a legenda, a transcrição do áudio ou a alegação central para checagem imediata com evidências, mantendo transparência total quanto à origem dos dados (`postzen_api`, `manual_input` ou `sandbox_dataset`).
 
 ---
 
@@ -93,4 +90,38 @@ A plataforma conta com arquitetura completa de backend em **Python 3 + Django 5 
 - **Backend Principal:** Python 3.11, Django 5, Django REST Framework, SQLite (Django ORM).
 - **Frontend:** React 19, TypeScript, Tailwind CSS, Lucide Icons.
 - **Gateway & IA:** Node.js, Express / Vite middleware com failover automático, `@google/genai` (Gemini Flash com Grounding).
+- **Provedor Exclusivo TikTok (PostZen — OAuth & Somente Leitura):** PostZen API (`https://api.postzen.dev`, prefixo `/v1`).
 - **Testes Automatizados:** Testes Django (`python manage.py test verification`) e Node.js (`npm test`).
+
+---
+
+## 🔌 Integração Exclusiva PostZen (Contas TikTok Autorizadas)
+
+O **Fato ou Farsa** utiliza o **PostZen** (`https://api.postzen.dev`) como **provedor exclusivo** para conexão de contas TikTok (via OAuth) e leitura de dados autorizados, operando em modo **somente leitura** para dados e **sem nenhuma dependência de chaves diretas do TikTok**.
+
+### Separação Metodológica Obrigatória
+- O PostZen **não** atua como motor de checagem factual nem como prova de autenticidade, fraude ou veracidade.
+- Métricas de alcance, visualizações, retenção ou comentários são exibidas como **contexto de plataforma** e permanecem separadas do módulo de verificação factual (Gemini + bases regulatórias ANVISA/CFM/CVM/Lupa/Aos Fatos).
+
+### Configuração de Ambiente (Backend)
+1. Instale as dependências Python: `pip install -r requirements.txt` (inclui `postzen-sdk>=0.1.0` e `django>=5.0,<6.0`).
+2. Defina no `.env` do servidor (nunca no código-fonte nem no frontend):
+   - `POSTZEN_API_KEY="sua_chave_postzen"` *(única credencial externa de dados TikTok exigida)*
+   - `POSTZEN_BASE_URL="https://api.postzen.dev"` *(opcional — padrão automático: `https://api.postzen.dev`)*
+3. Inicie a conexão da conta TikTok pelo botão **"Conectar conta TikTok"** na interface (ou pelo painel oficial `https://app.postzen.dev`).
+
+### Endpoints Internos PostZen
+- `GET /api/integrations/postzen/status/` — Estado de configuração (sem exposição de segredos)
+- `GET /api/integrations/postzen/profiles/` — Descoberta de perfis PostZen (`GET /v1/profiles`)
+- `GET /api/integrations/postzen/connect/url/` — Geração de URL OAuth TikTok (`GET /v1/connect/tiktok`, `state` com TTL de 10 min)
+- `GET /api/integrations/postzen/connect/callback/` — Validação CSRF de `state`, tratamento de erros OAuth e atualização das contas
+- `GET /api/integrations/postzen/accounts/` — Descoberta de contas TikTok conectadas e capacidades
+- `GET /api/integrations/postzen/analytics/` — Métricas de publicações e insights de conta (`TikTok for Business`)
+- `GET /api/integrations/postzen/followers/` — Estatísticas e evolução de seguidores
+- `GET /api/integrations/postzen/comments/` — Leitura de comentários (exclusivo para contas `TikTok for Business`)
+
+### Diferença entre Conexões e Limitações Conhecidas
+- **Conexão TikTok anterior:** disponibiliza métricas básicas (`views`, `likes`, `comments`, `shares`), mas retorna erro `platformUnsupported` para insights de conta e comentários.
+- **TikTok for Business:** habilita métricas avançadas (`reach`, `saves`, `avgWatchTimeMs`, `totalWatchTimeMs`, `completionRate`, `newFollowers`), `account-insights` e leitura de comentários em `/v1/inbox/comments`.
+- **Limites da plataforma TikTok:** atraso de 24h a 48h na atualização das métricas, histórico típico de até 60 dias, mínimo de 100 seguidores para dados demográficos/audiência e preservação estrita entre `0` e `Indisponível` (`null`).
+

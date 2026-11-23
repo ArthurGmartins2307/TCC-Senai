@@ -80,8 +80,7 @@ class InvestigationReport(models.Model):
     Armazena métricas quantitativas, avaliação de risco e contexto metodológico.
     """
     DATA_SOURCE_CHOICES = [
-        ('tiktok_display_api', 'TikTok Display API (Oficial Login Kit)'),
-        ('tiktok_research_api', 'TikTok Research API (Pesquisa Acadêmica)'),
+        ('postzen_api', 'PostZen API (TikTok Autorizado via OAuth)'),
         ('sandbox_dataset', 'Dataset Curado / Demonstração Educacional'),
         ('manual_input', 'Entrada Manual de Legenda/Transcrição'),
     ]

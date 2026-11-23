@@ -1,6 +1,6 @@
 /**
- * Fato ou Farsa - Modal de Configuração e Status de APIs & Integrações (TikTok)
- * Documentação passo a passo em pt-BR sobre TikTok Display API, Research API, Gemini AI e Checagem Factual
+ * Fato ou Farsa - Modal de Configuração e Status de APIs & Integrações (TikTok via PostZen)
+ * Documentação passo a passo em pt-BR sobre PostZen (provedor exclusivo TikTok), Gemini AI e Checagem Factual
  */
 
 import React, { useState, useEffect } from 'react';
@@ -15,47 +15,37 @@ import {
   Copy,
   Check,
   RefreshCw,
-  Search,
   BookOpen,
-  Video,
-  FileCheck2,
   Database,
   Terminal,
   Code,
   Layers,
   FileText,
+  Link2,
 } from 'lucide-react';
-import { fetchSystemStatus, testTikTokToken } from '../../services/geminiService';
-import { SystemStatus } from '../../types';
+import { fetchSystemStatus } from '../../services/geminiService';
+import { SystemStatus, PostZenOAuthCallbackBanner } from '../../types';
+import { PostZenInsightsPanel } from './PostZenInsightsPanel';
 
 interface ApiIntegrationsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  initialTab?: 'status' | 'tutorial' | 'tiktok_rules' | 'django_mvp';
-  onTokenChange?: (token: string | null) => void;
+  initialTab?: 'status' | 'postzen' | 'tutorial' | 'tiktok_rules' | 'django_mvp';
+  oauthResult?: PostZenOAuthCallbackBanner | null;
+  onDismissOAuthResult?: () => void;
 }
 
 export function ApiIntegrationsModal({
   isOpen,
   onClose,
   initialTab = 'status',
-  onTokenChange,
+  oauthResult = null,
+  onDismissOAuthResult,
 }: ApiIntegrationsModalProps) {
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [loading, setLoading] = useState(false);
-  const [testTokenInput, setTestTokenInput] = useState('');
-  const [savedToken, setSavedToken] = useState<string>(() => {
-    try {
-      return localStorage.getItem('fatooufarsa_tiktok_token') || '';
-    } catch {
-      return '';
-    }
-  });
-  const [saveSuccess, setSaveSuccess] = useState(false);
-  const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
-  const [isTestingToken, setIsTestingToken] = useState(false);
   const [copiedEnv, setCopiedEnv] = useState(false);
-  const [activeTab, setActiveTab] = useState<'status' | 'tutorial' | 'tiktok_rules' | 'django_mvp'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'status' | 'postzen' | 'tutorial' | 'tiktok_rules' | 'django_mvp'>(initialTab);
 
   useEffect(() => {
     if (isOpen) {
@@ -63,13 +53,6 @@ export function ApiIntegrationsModal({
         setActiveTab(initialTab);
       }
       loadStatus();
-      try {
-        const stored = localStorage.getItem('fatooufarsa_tiktok_token') || '';
-        setSavedToken(stored);
-        if (stored && !testTokenInput) {
-          setTestTokenInput(stored);
-        }
-      } catch {}
     }
   }, [isOpen, initialTab]);
 
@@ -85,53 +68,11 @@ export function ApiIntegrationsModal({
     }
   };
 
-  const handleTestToken = async () => {
-    setIsTestingToken(true);
-    setTestResult(null);
-    try {
-      const res = await testTikTokToken(testTokenInput.trim() || undefined);
-      setTestResult(res);
-    } catch (err: any) {
-      setTestResult({
-        success: false,
-        message: err.message || 'Falha na comunicação ao testar token do TikTok.',
-      });
-    } finally {
-      setIsTestingToken(false);
-    }
-  };
-
-  const handleSaveToken = () => {
-    const trimmed = testTokenInput.trim();
-    if (!trimmed) return;
-    try {
-      localStorage.setItem('fatooufarsa_tiktok_token', trimmed);
-      setSavedToken(trimmed);
-      setSaveSuccess(true);
-      onTokenChange?.(trimmed);
-      setTimeout(() => setSaveSuccess(false), 2500);
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const handleClearToken = () => {
-    try {
-      localStorage.removeItem('fatooufarsa_tiktok_token');
-      setSavedToken('');
-      setTestTokenInput('');
-      setTestResult(null);
-      onTokenChange?.(null);
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
   const copyEnvSnippet = () => {
-    const snippet = `GEMINI_API_KEY="seu_token_gemini"
-TIKTOK_CLIENT_KEY="seu_client_key_tiktok"
-TIKTOK_CLIENT_SECRET="seu_client_secret_tiktok"
-TIKTOK_ACCESS_TOKEN="seu_user_access_token_tiktok"
+    const snippet = `GEMINI_API_KEY="sua_chave_gemini"
+POSTZEN_API_KEY="sua_chave_postzen"
+# Opcional (padrão automático: https://api.postzen.dev)
+# POSTZEN_BASE_URL="https://api.postzen.dev"
 PORT=3000`;
     navigator.clipboard.writeText(snippet);
     setCopiedEnv(true);
@@ -156,10 +97,10 @@ PORT=3000`;
             </div>
             <div>
               <h2 id="api-modal-title" className="text-xl font-bold text-slate-900 dark:text-white">
-                Integrações &amp; APIs Oficiais (TikTok &amp; IA)
+                Integrações &amp; APIs Oficiais (PostZen, TikTok &amp; IA)
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Status das conexões, limites regulatórios e documentação técnica em conformidade
+                PostZen como provedor exclusivo para contas TikTok, Google Gemini e Base Forense
               </p>
             </div>
           </div>
@@ -196,6 +137,16 @@ PORT=3000`;
             Status em Tempo Real
           </button>
           <button
+            onClick={() => setActiveTab('postzen')}
+            className={`py-3 px-4 text-xs font-bold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+              activeTab === 'postzen'
+                ? 'border-blue-600 text-blue-600 dark:text-blue-400'
+                : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            PostZen (TikTok Autorizado)
+          </button>
+          <button
             onClick={() => setActiveTab('tutorial')}
             className={`py-3 px-4 text-xs font-bold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
               activeTab === 'tutorial'
@@ -203,7 +154,7 @@ PORT=3000`;
                 : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
-            Como Obter Credenciais TikTok
+            Como Configurar PostZen
           </button>
           <button
             onClick={() => setActiveTab('tiktok_rules')}
@@ -213,7 +164,7 @@ PORT=3000`;
                 : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
-            Restrições das APIs do TikTok
+            Limites &amp; Arquitetura TikTok
           </button>
         </div>
 
@@ -224,36 +175,43 @@ PORT=3000`;
             <div className="space-y-6">
               {/* Cards de Status */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* TikTok Display API */}
+                {/* Provedor Exclusivo PostZen (TikTok) */}
                 <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-500 font-mono">
-                      TikTok Display API
+                      PostZen TikTok API
                     </span>
-                    <Video className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                    <Server className="w-4 h-4 text-[#003876] dark:text-blue-400" />
                   </div>
                   <div>
                     <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
-                      {status?.tiktok?.configured ? (
+                      {status?.postzen?.configured ? (
                         <>
                           <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                          <span>Token Ativo</span>
+                          <span>Provedor Exclusivo Ativo</span>
                         </>
                       ) : (
                         <>
-                          <span className="w-2 h-2 rounded-full bg-amber-500" />
-                          <span>Modo Demonstração &amp; Fallback</span>
+                          <AlertTriangle className="w-4 h-4 text-amber-500" />
+                          <span>Aguardando POSTZEN_API_KEY</span>
                         </>
                       )}
                     </div>
                     <p className="text-[11px] text-slate-500 mt-1">
-                      {status?.tiktok?.configured
-                        ? 'Conexão autorizada via TikTok Login Kit'
-                        : 'Aguardando credenciais oficiais ou autorização OAuth'}
+                      {status?.postzen?.configured
+                        ? 'Conexão OAuth e leitura de dados TikTok via PostZen v1'
+                        : 'Configure POSTZEN_API_KEY no backend (.env); nenhuma chave direta do TikTok é necessária'}
                     </p>
                   </div>
-                  <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-[10px] text-slate-400 font-mono">
-                    Endpoint: https://open.tiktokapis.com/v2/
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-400 font-mono">
+                    <span>{status?.postzen?.baseUrl || 'https://api.postzen.dev'}</span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('postzen')}
+                      className="text-blue-600 dark:text-blue-400 font-sans font-semibold hover:underline cursor-pointer"
+                    >
+                      Abrir painel
+                    </button>
                   </div>
                 </div>
 
@@ -268,7 +226,7 @@ PORT=3000`;
                   <div>
                     <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
                       <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                      <span>Gemini 3.8 Flash Ativo</span>
+                      <span>Gemini Flash Ativo</span>
                     </div>
                     <p className="text-[11px] text-slate-500 mt-1">
                       Google Search Grounding ativado para verificação factual
@@ -302,30 +260,20 @@ PORT=3000`;
                 </div>
               </div>
 
-              {/* Testador e Gerenciador de Conexão com a API do TikTok */}
+              {/* Arquitetura Exclusiva PostZen para TikTok */}
               <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40 space-y-3.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider font-mono">
-                      Gerenciar Conexão com a API Oficial do TikTok
+                      Conexão OAuth de Contas TikTok via PostZen
                     </h3>
-                    {savedToken ? (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-                        Ativa no Navegador
-                      </span>
-                    ) : status?.tiktok?.configured ? (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-                        Ativa via .env
-                      </span>
-                    ) : (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
-                        Aguardando Token
-                      </span>
-                    )}
+                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      {status?.postzen?.configured ? 'Credencial POSTZEN_API_KEY ativa' : 'Aguardando POSTZEN_API_KEY'}
+                    </span>
                   </div>
                   <button
                     onClick={loadStatus}
-                    className="p-1 text-slate-400 hover:text-slate-600 transition-colors"
+                    className="p-1 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
                     title="Atualizar status"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -333,137 +281,77 @@ PORT=3000`;
                 </div>
 
                 <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Insira o seu <strong>Access Token</strong> gerado no portal oficial{' '}
-                  <a
-                    href="https://developers.tiktok.com/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-blue-600 dark:text-blue-400 underline font-medium"
-                  >
-                    TikTok for Developers
-                  </a>{' '}
-                  (Display API v2). As consultas passarão a buscar métricas reais (reproduções, curtidas, seguidores e comentários) diretamente dos servidores do TikTok.
+                  O <strong>Fato ou Farsa</strong> utiliza exclusivamente o <strong>PostZen</strong> como camada única de integração com o TikTok. Nenhuma credencial direta de aplicativo TikTok é necessária: toda autenticação OAuth (<code className="font-mono text-[11px]">GET /v1/profiles</code> &rarr; <code className="font-mono text-[11px]">GET /v1/connect/tiktok</code>) e consulta de métricas ocorre no backend com <code className="font-mono text-[11px]">POSTZEN_API_KEY</code>.
                 </p>
 
-                <div className="space-y-2">
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="password"
-                      value={testTokenInput}
-                      onChange={(e) => setTestTokenInput(e.target.value)}
-                      placeholder="Cole aqui seu TIKTOK_ACCESS_TOKEN (ex: act.example...)"
-                      className="flex-1 px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-1 focus:ring-blue-500"
-                    />
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        onClick={handleTestToken}
-                        disabled={isTestingToken}
-                        className="px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
-                        title="Verificar validade com a API do TikTok sem salvar"
-                      >
-                        {isTestingToken ? (
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Check className="w-3.5 h-3.5" />
-                        )}
-                        <span>Testar</span>
-                      </button>
-
-                      <button
-                        onClick={handleSaveToken}
-                        disabled={!testTokenInput.trim()}
-                        className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-                      >
-                        {saveSuccess ? <Check className="w-3.5 h-3.5" /> : <Key className="w-3.5 h-3.5" />}
-                        <span>{saveSuccess ? 'Salvo!' : 'Salvar & Ativar'}</span>
-                      </button>
-
-                      {savedToken && (
-                        <button
-                          onClick={handleClearToken}
-                          className="px-2.5 py-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-                          title="Remover token salvo no navegador"
-                        >
-                          Limpar
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {saveSuccess && (
-                    <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold animate-in fade-in">
-                      ✓ Token salvo com sucesso! As novas auditorias buscarão dados reais na TikTok Display API.
-                    </p>
-                  )}
-                </div>
-
-                {testResult && (
-                  <div
-                    className={`p-3 rounded-lg text-xs border ${
-                      testResult.success
-                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 text-emerald-800 dark:text-emerald-300'
-                        : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 text-amber-800 dark:text-amber-300'
-                    }`}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('postzen')}
+                    className="px-3.5 py-2 bg-[#003876] hover:bg-[#00295a] text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
                   >
-                    <p className="font-semibold">{testResult.success ? 'Conexão validada:' : 'Aviso técnico:'}</p>
-                    <p className="mt-0.5 leading-relaxed">{testResult.message}</p>
-                  </div>
-                )}
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>Gerenciar e Conectar Conta TikTok</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('tutorial')}
+                    className="px-3.5 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                  >
+                    Ver Passo a Passo no .env
+                  </button>
+                </div>
               </div>
             </div>
           )}
 
-          {/* ABA 2: TUTORIAL DE CONFIGURAÇÃO */}
+          {/* ABA POSTZEN: CONTAS AUTORIZADAS SOMENTE LEITURA */}
+          {activeTab === 'postzen' && (
+            <PostZenInsightsPanel
+              compact={false}
+              defaultExpanded={true}
+              oauthResult={oauthResult}
+              onDismissOAuthResult={onDismissOAuthResult}
+            />
+          )}
+
+          {/* ABA 2: TUTORIAL DE CONFIGURAÇÃO POSTZEN */}
           {activeTab === 'tutorial' && (
             <div className="space-y-5 text-xs text-slate-700 dark:text-slate-300">
               <div className="space-y-2">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <span className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 flex items-center justify-center text-xs font-bold">1</span>
-                  Criar Aplicativo no TikTok for Developers
+                  Gerar POSTZEN_API_KEY no Painel Oficial do PostZen
                 </h3>
                 <p className="text-slate-600 dark:text-slate-400 pl-8 leading-relaxed">
-                  Acesse o portal oficial em{' '}
+                  Acesse{' '}
                   <a
-                    href="https://developers.tiktok.com/"
+                    href="https://app.postzen.dev"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-blue-600 dark:text-blue-400 font-semibold hover:underline inline-flex items-center gap-0.5"
                   >
-                    developers.tiktok.com <ExternalLink className="w-3 h-3" />
+                    app.postzen.dev <ExternalLink className="w-3 h-3" />
                   </a>
-                  , faça login com sua conta do TikTok e crie um novo aplicativo em <em>"Manage Apps" &gt; "Create App"</em>.
+                  {' '}e gere sua chave de API. Para iniciar conexões OAuth TikTok diretamente pelo app via <code className="font-mono text-[11px]">/v1/connect/tiktok</code>, utilize uma chave Read &amp; Write; para apenas leitura de contas já conectadas, uma chave de leitura é suficiente.
                 </p>
               </div>
 
               <div className="space-y-2">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <span className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 flex items-center justify-center text-xs font-bold">2</span>
-                  Adicionar o Produto TikTok Display API &amp; Login Kit
-                </h3>
-                <p className="text-slate-600 dark:text-slate-400 pl-8 leading-relaxed">
-                  No painel do app, adicione o produto <strong>TikTok Display API</strong>. Solicite as permissões básicas:
-                  <code className="mx-1 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[11px]">user.info.basic</code>,
-                  <code className="mx-1 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[11px]">user.info.profile</code>,
-                  <code className="mx-1 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[11px]">user.info.stats</code> e
-                  <code className="mx-1 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[11px]">video.list</code>.
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 flex items-center justify-center text-xs font-bold">3</span>
-                  Configurar Variáveis no Arquivo .env
+                  Configurar Variáveis no Arquivo .env do Servidor
                 </h3>
                 <div className="pl-8 space-y-2">
                   <p className="text-slate-600 dark:text-slate-400">
-                    Copie o modelo abaixo para o seu arquivo <code className="font-mono">.env</code>:
+                    Copie o modelo abaixo para o seu arquivo <code className="font-mono">.env</code> (nunca exponha chaves no frontend). A variável <code className="font-mono">POSTZEN_BASE_URL</code> é opcional e assume <code className="font-mono">https://api.postzen.dev</code> por padrão:
                   </p>
                   <div className="relative">
                     <pre className="p-3.5 rounded-xl bg-slate-950 text-slate-200 font-mono text-[11px] overflow-x-auto border border-slate-800">
 {`GEMINI_API_KEY="AIzaSy..."
-TIKTOK_CLIENT_KEY="aw1234567890..."
-TIKTOK_CLIENT_SECRET="sec_1234567890..."
-TIKTOK_ACCESS_TOKEN="act.1234567890..."
+POSTZEN_API_KEY="sua_chave_postzen"
+# Opcional (padrão automático: https://api.postzen.dev)
+# POSTZEN_BASE_URL="https://api.postzen.dev"
 PORT=3000`}
                     </pre>
                     <button
@@ -479,47 +367,55 @@ PORT=3000`}
 
               <div className="space-y-2">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 flex items-center justify-center text-xs font-bold">4</span>
-                  Fluxo de Fallback sem Credenciais Oficiais
+                  <span className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 flex items-center justify-center text-xs font-bold">3</span>
+                  Fluxo OAuth Oficial do TikTok via PostZen
                 </h3>
                 <p className="text-slate-600 dark:text-slate-400 pl-8 leading-relaxed">
-                  Caso seu app ainda não tenha aprovação em produção da TikTok for Developers, o <strong>Fato ou Farsa</strong> opera normalmente através de:
-                  1) Dados didáticos de demonstração representativos do algoritmo;
-                  2) Inserção direta de legenda ou transcrição de vídeo com checagem factual via Gemini AI e busca fundamentada no Google.
+                  Na aba <strong>PostZen (TikTok Autorizado)</strong>, clique em <strong>Conectar conta TikTok</strong>. O backend obtém o <code className="font-mono text-[11px]">profileId</code> em <code className="font-mono text-[11px]">GET /v1/profiles</code>, solicita <code className="font-mono text-[11px]">authUrl</code> e <code className="font-mono text-[11px]">state</code> (validade de 10 minutos) em <code className="font-mono text-[11px]">GET /v1/connect/tiktok</code>, redireciona ao TikTok e valida o callback antes de atualizar <code className="font-mono text-[11px]">GET /v1/accounts</code>.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <span className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 flex items-center justify-center text-xs font-bold">4</span>
+                  Fluxo de Fallback sem Conta Conectada
+                </h3>
+                <p className="text-slate-600 dark:text-slate-400 pl-8 leading-relaxed">
+                  Para investigar vídeos de terceiros que não autorizaram conexão no PostZen, o <strong>Fato ou Farsa</strong> opera normalmente com entrada direta de legenda/transcrição e cenários didáticos, realizando a checagem factual com Gemini e Google Search Grounding.
                 </p>
               </div>
             </div>
           )}
 
-          {/* ABA 3: RESTRIÇÕES DAS APIS DO TIKTOK */}
+          {/* ABA 3: LIMITES E ARQUITETURA TIKTOK VIA POSTZEN */}
           {activeTab === 'tiktok_rules' && (
             <div className="space-y-4 text-xs">
               <div className="p-4 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/20 text-blue-900 dark:text-blue-200 space-y-2">
                 <div className="flex items-center gap-2 font-bold text-sm">
                   <BookOpen className="w-4 h-4 text-blue-600" />
-                  <span>Realidade Técnica e Normativa da Plataforma TikTok</span>
+                  <span>Arquitetura Exclusiva PostZen &amp; Separação Metodológica</span>
                 </div>
                 <p className="text-xs leading-relaxed text-blue-800/90 dark:text-blue-300/90">
-                  Em conformidade com as diretrizes do projeto, não assumimos que qualquer perfil ou vídeo público do TikTok pode ser consultado anonimamente sem credenciais.
+                  Em conformidade com as diretrizes de privacidade e anti-scraping, nenhum perfil de terceiro é raspado anonimamente e não utilizamos credenciais diretas do portal TikTok for Developers.
                 </p>
               </div>
 
               <div className="space-y-3">
                 <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40 space-y-1.5">
                   <h4 className="font-bold text-slate-900 dark:text-white text-xs">
-                    1. TikTok Display API (Vídeos Próprios / Autorizados)
+                    1. PostZen como Provedor Único de Dados do TikTok
                   </h4>
                   <p className="text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
-                    A Display API destina-se a exibir o perfil e vídeos do <em>usuário autenticado</em>. O criador precisa autorizar explicitamente o aplicativo via fluxo OAuth. Não permite consultar vídeos de terceiros que não concederam acesso ao aplicativo.
+                    Conexões anteriores permitem leitura de métricas básicas de publicações; conexões atualizadas via <strong>TikTok for Business</strong> no fluxo OAuth do PostZen habilitam métricas avançadas, insights da conta (exigindo no mínimo 100 seguidores para dados demográficos) e leitura de comentários. O histórico típico do TikTok cobre 60 dias com atraso de 24h a 48h.
                   </p>
                 </div>
 
                 <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40 space-y-1.5">
                   <h4 className="font-bold text-slate-900 dark:text-white text-xs">
-                    2. TikTok Research API (Apenas Pesquisadores Elegíveis)
+                    2. Separação entre Dados de Plataforma e Checagem Factual
                   </h4>
                   <p className="text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
-                    A Research API permite consultas amplas a vídeos públicos e tendências, porém o acesso é <strong>estritamente restrito a pesquisadores acadêmicos vinculados a universidades e ONGs sem fins lucrativos</strong> em jurisdições aprovadas (EUA/UE), mediante submissão de projeto, contrato formal e aprovação manual da equipe de integridade do TikTok.
+                    O PostZen fornece apenas métricas e dados autorizados da conta conectada; o Google Gemini + Search Grounding analisa afirmações e evidências; e o backend Django + banco relacional orquestram validação e persistência. O Fato ou Farsa não expõe publicação, agendamento ou moderação no TikTok.
                   </p>
                 </div>
 
@@ -528,7 +424,7 @@ PORT=3000`}
                     3. Proibição de Raspagem Não Autorizada (Scraping)
                   </h4>
                   <p className="text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
-                    Os Termos de Serviço do TikTok proíbem explicitamente web scraping, engenharia reversa de chaves móveis e automação pirata. O Fato ou Farsa adota postura ética rigorosa: respeita as APIs oficiais e oferece o fluxo alternativo transparente de checagem direta de legendas e transcrições.
+                    Para conteúdos de terceiros fora das contas conectadas no PostZen, a plataforma oferece entrada direta de legendas e transcrições sem violar políticas anti-scraping.
                   </p>
                 </div>
               </div>

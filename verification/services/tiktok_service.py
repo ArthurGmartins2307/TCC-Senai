@@ -1,15 +1,16 @@
 """
-Fato ou Farsa — Serviço de Integração com a API do TikTok (Django Service)
-Gerencia a comunicação com as APIs oficiais do TikTok for Developers:
-1. TikTok Display API (OAuth v2 via Login Kit)
-2. TikTok Research API (Acesso qualificado para instituições de pesquisa acadêmica)
-3. Fluxo de Fallback ético para legendas, transcrições e entradas informadas
+Fato ou Farsa — Serviço de Normalização e Recuperação de Conteúdo do TikTok (Django Service)
+Utiliza exclusivamente o PostZen como provedor de contas TikTok conectadas/autorizadas,
+combinado com entrada manual de legendas/transcrições e Sandbox Didático em conformidade anti-scraping.
 """
 
+from datetime import datetime
 import urllib.parse
-from typing import Dict, Any, List, Optional
-import requests
-from django.conf import settings
+from typing import Dict, Any, Optional
+
+from .postzen_client import PostZenClient
+from .postzen_accounts import list_connected_tiktok_accounts
+from .postzen_analytics import fetch_tiktok_analytics
 
 
 def normalize_tiktok_input(user_input: str) -> Dict[str, Any]:
@@ -89,121 +90,13 @@ def normalize_tiktok_input(user_input: str) -> Dict[str, Any]:
     }
 
 
-def test_tiktok_connection(access_token: Optional[str] = None) -> Dict[str, Any]:
-    """
-    Testa a conectividade com os endpoints oficiais da TikTok Developer Platform.
-    Utiliza o access_token fornecido ou a chave de ambiente TIKTOK_ACCESS_TOKEN.
-    """
-    token = access_token or getattr(settings, 'TIKTOK_ACCESS_TOKEN', '')
-
-    if not token or token.startswith('SEU_'):
-        return {
-            'success': False,
-            'mode': 'unconfigured',
-            'error': 'Nenhum Access Token do TikTok configurado.',
-            'guidance': (
-                'Para consultar a TikTok Display API, registre uma aplicação em '
-                'https://developers.tiktok.com/ e configure as permissões: '
-                'user.info.basic, user.info.profile, user.info.stats e video.list.'
-            )
-        }
-
-    url = f"{getattr(settings, 'TIKTOK_API_BASE', 'https://open.tiktokapis.com/v2')}/user/info/"
-    headers = {
-        'Authorization': f"Bearer {token}",
-        'Content-Type': 'application/json'
-    }
-    params = {
-        'fields': 'open_id,union_id,avatar_url,display_name,bio_description,profile_deep_link,is_verified,follower_count,following_count,likes_count,video_count'
-    }
-
-    try:
-        resp = requests.get(url, headers=headers, params=params, timeout=10)
-        data = resp.json()
-
-        if resp.status_code == 200 and data.get('error', {}).get('code') == 'ok':
-            user_info = data.get('data', {}).get('user', {})
-            return {
-                'success': True,
-                'mode': 'live_tiktok_display_api',
-                'user': user_info,
-                'message': 'Conexão autorizada com a TikTok Display API v2 estabelecida com sucesso.'
-            }
-        else:
-            err_msg = data.get('error', {}).get('message') or resp.text
-            return {
-                'success': False,
-                'status_code': resp.status_code,
-                'error': f"Erro da API TikTok: {err_msg}",
-                'mode': 'api_error'
-            }
-    except requests.exceptions.RequestException as e:
-        return {
-            'success': False,
-            'error': f"Falha de rede ao conectar à API do TikTok: {str(e)}",
-            'mode': 'network_failure'
-        }
-
-
-def fetch_live_tiktok_videos(access_token: str, max_count: int = 15) -> List[Dict[str, Any]]:
-    """
-    Obtém vídeos do criador autenticado via /v2/video/list/
-    """
-    url = f"{getattr(settings, 'TIKTOK_API_BASE', 'https://open.tiktokapis.com/v2')}/video/list/"
-    headers = {
-        'Authorization': f"Bearer {access_token}",
-        'Content-Type': 'application/json'
-    }
-    body = {'max_count': min(max_count, 20)}
-
-    resp = requests.post(
-        url,
-        headers=headers,
-        json=body,
-        params={'fields': 'id,title,video_description,duration,cover_image_url,share_url,like_count,comment_count,share_count,view_count,create_time'},
-        timeout=12
-    )
-
-    if resp.status_code != 200:
-        raise RuntimeError(f"Erro {resp.status_code} na rota /v2/video/list/: {resp.text}")
-
-    data = resp.json()
-    raw_videos = data.get('data', {}).get('videos', [])
-    normalized_videos = []
-
-    for v in raw_videos:
-        vid_id = v.get('id')
-        create_time = v.get('create_time')
-        date_str = ""
-        if create_time:
-            from datetime import datetime
-            date_str = datetime.utcfromtimestamp(create_time).strftime('%d/%m/%Y')
-
-        normalized_videos.append({
-            'id': vid_id,
-            'videoId': vid_id,
-            'caption': v.get('video_description') or v.get('title') or 'Vídeo do TikTok sem legenda',
-            'type': 'video',
-            'viewsCount': v.get('view_count'),
-            'likesCount': v.get('like_count'),
-            'commentsCount': v.get('comment_count'),
-            'sharesCount': v.get('share_count'),
-            'timestamp': create_time,
-            'formattedDate': date_str,
-            'url': v.get('share_url') or f"https://www.tiktok.com/video/{vid_id}",
-            'thumbnailUrl': v.get('cover_image_url') or ''
-        })
-
-    return normalized_videos
-
-
 def get_demo_tiktok_dataset(username_or_topic: str) -> Dict[str, Any]:
     """
     Retorna conjuntos de dados curados para demonstração e pesquisa acadêmica,
     respeitando os cenários clássicos de desinformação no TikTok (Saúde, Finanças, Notícias).
     """
     clean = username_or_topic.lower()
-    
+
     if 'saude' in clean or 'vital' in clean or 'cura' in clean:
         return {
             'profile': {
@@ -314,57 +207,87 @@ def get_demo_tiktok_dataset(username_or_topic: str) -> Dict[str, Any]:
 def fetch_tiktok_content(
     username_or_url: str,
     manual_transcript: Optional[str] = None,
-    access_token: Optional[str] = None
 ) -> Dict[str, Any]:
     """
-    Ponto de entrada unificado para obtenção de dados do TikTok:
-    1. Tenta API oficial se token for fornecido/configurado.
-    2. Incorpora transcrição/legenda manual se enviada pelo usuário.
-    3. Utiliza conjunto de demonstração transparente com sinalização clara.
+    Ponto de entrada unificado para obtenção de dados do TikTok exclusivamente via PostZen:
+    1. Se POSTZEN_API_KEY estiver configurada e o @usuário pertencer às contas TikTok conectadas no PostZen,
+       recupera as publicações e métricas reais da conta autorizada.
+    2. Caso contrário (sem raspagem de terceiros), utiliza transcrição manual ou dataset didático transparente.
     """
     normalized = normalize_tiktok_input(username_or_url)
     target_username = normalized.get('username') or 'criador_tiktok'
-    token = access_token or getattr(settings, 'TIKTOK_ACCESS_TOKEN', '')
 
-    if token and not token.startswith('SEU_'):
-        test_res = test_tiktok_connection(token)
-        if test_res.get('success'):
-            try:
-                user_api = test_res.get('user', {})
-                videos_api = fetch_live_tiktok_videos(token)
-                
-                profile_data = {
-                    'username': user_api.get('display_name') or target_username,
-                    'fullName': user_api.get('display_name') or target_username,
-                    'avatarUrl': user_api.get('avatar_url') or '',
-                    'isVerified': bool(user_api.get('is_verified')),
-                    'followersCount': user_api.get('follower_count', 0),
-                    'followingCount': user_api.get('following_count', 0),
-                    'likesReceivedCount': user_api.get('likes_count', 0),
-                    'videosCount': user_api.get('video_count', len(videos_api)),
-                    'biography': user_api.get('bio_description') or '',
-                    'category': 'Criador Autorizado',
-                    'profileUrl': user_api.get('profile_deep_link') or f"https://www.tiktok.com/@{target_username}"
-                }
+    pz_client = PostZenClient()
+    if pz_client.is_configured:
+        try:
+            accounts_res = list_connected_tiktok_accounts(client=pz_client, use_cache=True)
+            matched_account = next(
+                (
+                    acc
+                    for acc in accounts_res.get('accounts', [])
+                    if acc.get('username', '').lower() == target_username.lower()
+                    or acc.get('id') == target_username
+                ),
+                None,
+            )
+            if matched_account and matched_account.get('isActive'):
+                analytics = fetch_tiktok_analytics(
+                    account_id=matched_account['id'],
+                    include_insights=True,
+                    client=pz_client,
+                )
+                insights_obj = (analytics.get('accountInsights') or {}).get('insights') or {}
+                followers_count = insights_obj.get('followerCount') or insights_obj.get('followersCount') or 0
 
-                if manual_transcript and videos_api:
-                    videos_api[0]['transcript'] = manual_transcript
+                raw_posts = analytics.get('posts') or []
+                mapped_posts = []
+                for idx, p in enumerate(raw_posts):
+                    metrics = p.get('metrics') or {}
+                    mapped_posts.append({
+                        'id': p.get('postId') or f"postzen_{idx}",
+                        'videoId': p.get('postId') or '',
+                        'type': 'video',
+                        'caption': p.get('title') or 'Publicação TikTok conectada via PostZen',
+                        'transcript': manual_transcript if (manual_transcript and idx == 0) else '',
+                        'timestamp': p.get('publishedAt') or '',
+                        'formattedDate': str(p.get('publishedAt') or 'Recente')[:10],
+                        'viewsCount': metrics.get('views'),
+                        'likesCount': metrics.get('likes'),
+                        'commentsCount': metrics.get('comments'),
+                        'sharesCount': metrics.get('shares'),
+                        'isOutlier': False,
+                        'anomalyScore': 0.0,
+                        'url': p.get('permalink') or f"https://www.tiktok.com/@{matched_account['username']}",
+                        'thumbnailUrl': 'https://images.unsplash.com/photo-1611162617213-7d7a39e9b1d7?w=400',
+                    })
 
-                from datetime import datetime
                 return {
-                    'source': 'tiktok_display_api',
+                    'source': 'postzen_api',
                     'isLiveApi': True,
-                    'statusMessage': 'Dados obtidos diretamente da TikTok Display API v2 com credenciais autorizadas.',
+                    'statusMessage': 'Dados obtidos exclusivamente da conta TikTok autorizada via PostZen API.',
                     'retrievedAt': datetime.now().strftime('%d/%m/%Y %H:%M:%S'),
-                    'profile': profile_data,
-                    'posts': videos_api,
+                    'profile': {
+                        'username': matched_account['username'],
+                        'fullName': matched_account.get('displayName') or matched_account['username'],
+                        'avatarUrl': matched_account.get('profilePicture') or '',
+                        'isVerified': False,
+                        'followersCount': followers_count,
+                        'followingCount': 0,
+                        'likesReceivedCount': 0,
+                        'videosCount': len(mapped_posts),
+                        'biography': f"Conta TikTok conectada via PostZen ({matched_account.get('connectionLabel')}).",
+                        'category': 'Conta Autorizada PostZen',
+                        'profileUrl': f"https://www.tiktok.com/@{matched_account['username']}",
+                    },
+                    'posts': mapped_posts,
                     'apiDetails': {
-                        'endpoint': '/v2/video/list/ e /v2/user/info/',
-                        'scopes': ['user.info.basic', 'user.info.stats', 'video.list']
-                    }
+                        'provider': 'PostZen',
+                        'endpoint': '/v1/accounts e /v1/analytics',
+                        'connectionType': matched_account.get('connectionType'),
+                    },
                 }
-            except Exception as e:
-                print(f"[TikTokService Django] Erro ao carregar dados oficiais: {e}")
+        except Exception as exc:
+            print(f"[TikTokService Django/PostZen] Aviso ao consultar conta autorizada: {exc}")
 
     curated = get_demo_tiktok_dataset(target_username)
     posts = curated.get('posts', [])
@@ -373,13 +296,11 @@ def fetch_tiktok_content(
         posts[0]['transcript'] = manual_transcript
         posts[0]['caption'] = f"{posts[0].get('caption', '')} (Transcrição informada pelo usuário)"
 
-    from datetime import datetime
     return {
         'source': 'sandbox_dataset' if not manual_transcript else 'manual_input',
         'isLiveApi': False,
         'statusMessage': (
-            'Modo de Pesquisa / Simulação Transparente: APIs públicas do TikTok para contas de terceiros '
-            'exigem elegibilidade de pesquisa (Research API). Operando com amostragem homologada e checagem factual direta.'
+            'Modo de Pesquisa / Simulação Transparente: apenas contas TikTok conectadas via PostZen possuem acesso direto à API. Operando com amostragem didática e checagem factual direta.'
             if not manual_transcript else
             'Fluxo de Entrada Informada: Legenda e transcrição fornecidas manualmente para verificação factual.'
         ),
@@ -387,8 +308,8 @@ def fetch_tiktok_content(
         'profile': curated['profile'],
         'posts': posts,
         'apiDetails': {
-            'endpoint': 'Fluxo Alternativo Conforme Termos de Serviço TikTok',
-            'researchApiEligible': False,
-            'note': 'Em conformidade com a política anti-scraping do TikTok'
+            'provider': 'PostZen (exclusivo) + Entrada Manual',
+            'note': 'Em conformidade com a política anti-scraping e uso exclusivo do PostZen'
         }
     }
+

@@ -151,7 +151,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
             <button
               onClick={onOpenApiModal}
               className="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer"
-              title="Status e documentação das APIs oficiais (TikTok Display API, Gemini AI, Base Forense)"
+              title="Status e documentação das APIs oficiais (PostZen TikTok API, Gemini AI, Base Forense)"
             >
               <Server className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
               <span className="hidden lg:inline">APIs</span>
@@ -361,7 +361,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                         APIs &amp; Status
                       </span>
                       <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                        TikTok Display API &amp; Gemini
+                        PostZen (TikTok API) &amp; Gemini
                       </span>
                     </div>
                   </div>

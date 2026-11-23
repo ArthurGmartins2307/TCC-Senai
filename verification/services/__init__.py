@@ -6,7 +6,6 @@ from .statistics_service import (
     compute_median
 )
 from .tiktok_service import (
-    test_tiktok_connection,
     fetch_tiktok_content,
     normalize_tiktok_input
 )
@@ -18,7 +17,6 @@ __all__ = [
     'compute_engagement_rate',
     'compute_average',
     'compute_median',
-    'test_tiktok_connection',
     'fetch_tiktok_content',
     'normalize_tiktok_input',
     'verify_claims_with_gemini'

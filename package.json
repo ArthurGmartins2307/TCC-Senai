@@ -9,9 +9,9 @@
     "start": "node server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "test": "node --test tests/*.test.mjs && python3 manage.py test verification",
+    "test": "./node_modules/.bin/tsx --test tests/*.test.* && python3 manage.py test verification",
     "test:django": "python3 manage.py test verification -v 2",
-    "test:node": "node --test tests/*.test.mjs",
+    "test:node": "./node_modules/.bin/tsx --test tests/*.test.*",
     "lint": "tsc --noEmit"
   },
   "dependencies": {

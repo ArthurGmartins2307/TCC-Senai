@@ -5,6 +5,8 @@ persistem relatórios no Django ORM e conectam os serviços forenses.
 """
 
 from datetime import datetime
+from urllib.parse import urlencode
+from django.http import HttpResponseRedirect
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -21,10 +23,13 @@ from .models import (
 from .serializers import (
     InvestigationReportSerializer,
     TikTokProfileSerializer,
-    TikTokVideoSerializer
+    TikTokVideoSerializer,
+    PostZenAnalyticsQuerySerializer,
+    PostZenFollowersQuerySerializer,
+    PostZenCommentsQuerySerializer,
+    PostZenConnectUrlQuerySerializer,
 )
 from .services.tiktok_service import (
-    test_tiktok_connection,
     fetch_tiktok_content,
     normalize_tiktok_input
 )
@@ -34,6 +39,15 @@ from .services.statistics_service import (
 )
 from .services.fact_check_service import verify_claims_with_gemini
 from .services.ai_analysis_service import analyze_content_with_gemini
+from .services.postzen_client import PostZenApiError, get_postzen_config_status
+from .services.postzen_accounts import (
+    create_tiktok_connect_url,
+    handle_tiktok_connect_callback,
+    list_connected_tiktok_accounts,
+    list_postzen_profiles,
+)
+from .services.postzen_analytics import fetch_tiktok_analytics, fetch_tiktok_follower_stats
+from .services.postzen_comments import fetch_tiktok_comments
 
 
 @api_view(['GET'])
@@ -43,8 +57,8 @@ def api_status_view(request):
     Retorna o status operacional do sistema, tecnologias ativas e conformidade da API.
     """
     has_gemini = bool(settings.GEMINI_API_KEY and not settings.GEMINI_API_KEY.startswith('SUA_CHAVE'))
-    has_tiktok_token = bool(settings.TIKTOK_ACCESS_TOKEN and not settings.TIKTOK_ACCESS_TOKEN.startswith('SEU_ACCESS'))
-    has_tiktok_client = bool(settings.TIKTOK_CLIENT_KEY and not settings.TIKTOK_CLIENT_KEY.startswith('SEU_CLIENT'))
+    postzen_status = get_postzen_config_status()
+    has_postzen = bool(postzen_status.get('configured'))
 
     return Response({
         'system': 'Fato ou Farsa API Gateway (Django REST Framework Backend)',
@@ -59,18 +73,13 @@ def api_status_view(request):
             'mode': 'active' if has_gemini else 'deterministic_fallback'
         },
         'tiktok': {
-            'configured': has_tiktok_token,
-            'clientKeyConfigured': has_tiktok_client,
-            'mode': 'tiktok_display_api' if has_tiktok_token else 'sandbox_curated',
-            'apiVersion': 'v2',
-            'permissionsRequired': [
-                'user.info.basic',
-                'user.info.profile',
-                'user.info.stats',
-                'video.list'
-            ],
-            'researchApiEligible': False,
-            'termsCompliance': 'Anti-scraping strictly respected'
+            'configured': has_postzen,
+            'provider': 'PostZen',
+            'exclusiveProvider': True,
+            'mode': 'postzen_api' if has_postzen else 'sandbox_curated',
+            'apiVersion': 'PostZen v1',
+            'oauthConnectEndpoint': '/api/integrations/postzen/connect/url/',
+            'termsCompliance': 'Anti-scraping strictly respected; PostZen exclusive provider'
         },
         'factCheckEngine': {
             'status': 'online',
@@ -85,27 +94,17 @@ def api_status_view(request):
             'sourcesCount': 8,
             'regulatoryAgencies': ['ANVISA', 'CFM', 'SBD', 'CVM', 'Banco Central'],
             'factCheckingPartners': ['Agência Lupa', 'Aos Fatos', 'Projeto Comprova', 'G1 Fato ou Fake']
-        }
+        },
+        'postzen': postzen_status,
     })
-
-
-@api_view(['POST'])
-@permission_classes([AllowAny])
-def tiktok_test_connection_view(request):
-    """
-    Testa credenciais oficiais com os endpoints da TikTok Developer Platform.
-    """
-    token = request.data.get('token')
-    result = test_tiktok_connection(token)
-    status_code = status.HTTP_200_OK if result.get('success') else status.HTTP_400_BAD_REQUEST
-    return Response(result, status=status_code)
 
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def tiktok_profile_view(request):
     """
-    Obtém informações de perfil e lista de vídeos do TikTok.
+    Obtém informações de perfil e lista de vídeos do TikTok via PostZen (para contas conectadas)
+    ou fallback estruturado/entrada manual.
     """
     username_or_url = (
         request.data.get('usernameOrUrl') or
@@ -113,7 +112,6 @@ def tiktok_profile_view(request):
         request.query_params.get('usernameOrUrl')
     )
     manual_transcript = request.data.get('manualTranscript')
-    token = request.data.get('token')
 
     if not username_or_url and not manual_transcript:
         return Response(
@@ -125,7 +123,6 @@ def tiktok_profile_view(request):
         data = fetch_tiktok_content(
             username_or_url=username_or_url or '@video_tiktok',
             manual_transcript=manual_transcript,
-            access_token=token
         )
         return Response(data)
     except Exception as e:
@@ -183,17 +180,15 @@ def full_analysis_view(request):
 
     username_or_url = request.data.get('usernameOrUrl') or request.data.get('username')
     manual_transcript = request.data.get('manualTranscript')
-    token = request.data.get('token')
 
     if not username_or_url and not manual_transcript:
         return Response({'error': 'Parâmetro usernameOrUrl ou manualTranscript é obrigatório.'}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
-        # 1. Obtenção de dados do TikTok
+        # 1. Obtenção de dados do TikTok via PostZen (contas autorizadas) ou fallback
         tiktok_res = fetch_tiktok_content(
             username_or_url=username_or_url or '@video_tiktok',
             manual_transcript=manual_transcript,
-            access_token=token
         )
 
         raw_profile = tiktok_res['profile']
@@ -326,3 +321,225 @@ def investigation_history_view(request):
     reports = InvestigationReport.objects.select_related('profile').prefetch_related('claims__sources').all()[:50]
     serializer = InvestigationReportSerializer(reports, many=True)
     return Response(serializer.data)
+
+
+def _postzen_error_response(err: PostZenApiError) -> Response:
+    headers = {}
+    if err.retry_after is not None:
+        headers['Retry-After'] = str(err.retry_after)
+    return Response(err.to_dict(), status=err.status_code, headers=headers)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def postzen_status_view(request):
+    """
+    Retorna o estado da configuração PostZen (somente leitura, sem segredos).
+    """
+    return Response(get_postzen_config_status(), status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def postzen_accounts_view(request):
+    """
+    Lista contas TikTok autorizadas conectadas na conta PostZen.
+    """
+    refresh = str(request.query_params.get('refresh', '')).lower() in ('1', 'true', 'yes')
+    try:
+        data = list_connected_tiktok_accounts(use_cache=not refresh)
+        return Response(data, status=status.HTTP_200_OK)
+    except PostZenApiError as err:
+        return _postzen_error_response(err)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def postzen_analytics_view(request):
+    """
+    Recupera métricas de publicações e insights de conta TikTok conectada via PostZen.
+    """
+    query_serializer = PostZenAnalyticsQuerySerializer(data=request.query_params)
+    if not query_serializer.is_valid():
+        return Response(
+            {
+                'error': True,
+                'errorCode': 'bad_request',
+                'message': 'Parâmetros de consulta inválidos para analytics do PostZen.',
+                'details': query_serializer.errors,
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    params = query_serializer.validated_data
+    try:
+        data = fetch_tiktok_analytics(
+            account_id=params.get('accountId') or None,
+            post_id=params.get('postId') or None,
+            from_date=params.get('fromDate') or None,
+            to_date=params.get('toDate') or None,
+            page=params.get('page', 1),
+            limit=params.get('limit', 20),
+            sort_by=params.get('sortBy') or None,
+            order=params.get('order') or None,
+            include_account_insights=params.get('includeInsights', True),
+            use_cache=not params.get('refresh', False),
+        )
+        return Response(data, status=status.HTTP_200_OK)
+    except PostZenApiError as err:
+        return _postzen_error_response(err)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def postzen_followers_view(request):
+    """
+    Recupera estatísticas e crescimento de seguidores de conta TikTok conectada via PostZen.
+    """
+    query_serializer = PostZenFollowersQuerySerializer(data=request.query_params)
+    if not query_serializer.is_valid():
+        return Response(
+            {
+                'error': True,
+                'errorCode': 'bad_request',
+                'message': 'Parâmetros de consulta inválidos para seguidores do PostZen.',
+                'details': query_serializer.errors,
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    params = query_serializer.validated_data
+    try:
+        data = fetch_tiktok_follower_stats(
+            account_id=params.get('accountId') or None,
+            from_date=params.get('fromDate') or None,
+            to_date=params.get('toDate') or None,
+            granularity=params.get('granularity') or None,
+            use_cache=not params.get('refresh', False),
+        )
+        return Response(data, status=status.HTTP_200_OK)
+    except PostZenApiError as err:
+        return _postzen_error_response(err)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def postzen_comments_view(request):
+    """
+    Recupera comentários (somente leitura) de conta elegível TikTok for Business via PostZen.
+    """
+    query_serializer = PostZenCommentsQuerySerializer(data=request.query_params)
+    if not query_serializer.is_valid():
+        return Response(
+            {
+                'error': True,
+                'errorCode': 'bad_request',
+                'message': 'Parâmetros de consulta inválidos para comentários do PostZen.',
+                'details': query_serializer.errors,
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    params = query_serializer.validated_data
+    try:
+        data = fetch_tiktok_comments(
+            account_id=params.get('accountId') or None,
+            post_id=params.get('postId') or None,
+            page=params.get('page', 1),
+            limit=params.get('limit', 20),
+            cursor=params.get('cursor') or None,
+            use_cache=not params.get('refresh', False),
+        )
+        return Response(data, status=status.HTTP_200_OK)
+    except PostZenApiError as err:
+        return _postzen_error_response(err)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def postzen_profiles_view(request):
+    """
+    Lista perfis disponíveis no PostZen (GET /v1/profiles) para iniciar conexões OAuth do TikTok.
+    """
+    refresh = str(request.query_params.get('refresh', '')).lower() in ('1', 'true', 'yes')
+    try:
+        data = list_postzen_profiles(use_cache=not refresh)
+        return Response(data, status=status.HTTP_200_OK)
+    except PostZenApiError as err:
+        return _postzen_error_response(err)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def postzen_connect_url_view(request):
+    """
+    Inicia o fluxo oficial OAuth TikTok via PostZen (GET /v1/connect/tiktok).
+    Retorna authUrl e state com validade de 10 minutos.
+    """
+    query_serializer = PostZenConnectUrlQuerySerializer(data=request.query_params)
+    if not query_serializer.is_valid():
+        return Response(
+            {
+                'error': True,
+                'errorCode': 'bad_request',
+                'message': 'Parâmetros inválidos para iniciar a conexão TikTok via PostZen.',
+                'details': query_serializer.errors,
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    params = query_serializer.validated_data
+    redirect_url = (params.get('redirectUrl') or '').strip()
+    if not redirect_url:
+        redirect_url = request.build_absolute_uri('/api/integrations/postzen/connect/callback/')
+
+    try:
+        data = create_tiktok_connect_url(
+            profile_id=params.get('profileId') or None,
+            account_id=params.get('accountId') or None,
+            redirect_url=redirect_url,
+        )
+        return Response(data, status=status.HTTP_200_OK)
+    except PostZenApiError as err:
+        return _postzen_error_response(err)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def postzen_connect_callback_view(request):
+    """
+    Recebe o callback OAuth do PostZen após autorização no TikTok, valida o state (expiração de 10 min)
+    e atualiza a lista de contas conectadas via GET /v1/accounts.
+    """
+    try:
+        result = handle_tiktok_connect_callback(dict(request.query_params.items()))
+    except PostZenApiError as err:
+        result = {
+            'success': False,
+            'statusCode': err.status_code,
+            'errorCode': err.code,
+            'message': err.message,
+        }
+
+    wants_json = (
+        str(request.query_params.get('format', '')).lower() == 'json'
+        or 'application/json' in str(request.headers.get('Accept', '')).lower()
+    )
+    if wants_json:
+        return Response(result, status=result.get('statusCode', 200))
+
+    qs_params = {
+        'postzen_connect': 'success' if result.get('success') else 'error',
+    }
+    if result.get('errorCode'):
+        qs_params['errorCode'] = str(result['errorCode'])
+    if result.get('message'):
+        qs_params['message'] = str(result['message'])
+    if result.get('username'):
+        qs_params['username'] = str(result['username'])
+    if result.get('tiktokAccountsCount') is not None:
+        qs_params['accountsCount'] = str(result['tiktokAccountsCount'])
+
+    return HttpResponseRedirect(f"/?{urlencode(qs_params)}")
+
+

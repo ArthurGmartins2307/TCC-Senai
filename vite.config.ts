@@ -120,7 +120,21 @@ function pythonBackendPlugin(): Plugin {
 
         const handleInternalFallback = async () => {
           try {
-            const result = await dispatchApiRoute(pathname, req.method || 'GET', parsedBody, query);
+            const protoHeader = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
+            const origin = req.headers.host ? `${protoHeader}://${req.headers.host}` : undefined;
+            const acceptHeader = String(req.headers.accept || '');
+            const result = await dispatchApiRoute(pathname, req.method || 'GET', parsedBody, query, {
+              origin,
+              acceptHeader,
+            });
+            if (result.redirectTo) {
+              res.writeHead(result.status, {
+                Location: result.redirectTo,
+                'Cache-Control': 'no-store',
+              });
+              res.end();
+              return;
+            }
             res.writeHead(result.status, {
               'Content-Type': 'application/json',
               'Access-Control-Allow-Origin': '*',

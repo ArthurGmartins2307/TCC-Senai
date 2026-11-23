@@ -10,6 +10,13 @@ import {
   AIAnalysisResult,
   FactCheckResult,
   SystemStatus,
+  PostZenStatus,
+  PostZenProfilesResponse,
+  PostZenConnectUrlResponse,
+  PostZenAccountsResponse,
+  PostZenAnalyticsResponse,
+  PostZenFollowerStatsResponse,
+  PostZenCommentsResponse,
 } from '../types';
 
 /**
@@ -175,14 +182,14 @@ export async function requestFactCheck(
 }
 
 /**
- * Consulta perfil e vídeos através da rota oficial de integração do TikTok
+ * Consulta perfil e vídeos através do provedor exclusivo PostZen (contas autorizadas)
+ * ou fallback transparente com transcrição manual
  */
 export async function fetchTikTokProfileData(
   usernameOrUrl: string,
-  manualTranscript?: string,
-  token?: string
+  manualTranscript?: string
 ): Promise<{
-  source: 'tiktok_display_api' | 'tiktok_research_api' | 'sandbox_dataset' | 'manual_input';
+  source: 'postzen_api' | 'sandbox_dataset' | 'manual_input';
   isLiveApi: boolean;
   statusMessage: string;
   retrievedAt: string;
@@ -197,7 +204,6 @@ export async function fetchTikTokProfileData(
     body: JSON.stringify({
       usernameOrUrl,
       manualTranscript,
-      token,
     }),
   });
 }
@@ -212,22 +218,77 @@ export async function fetchSystemStatus(): Promise<SystemStatus> {
   return await safeJsonFetch<SystemStatus>('/api/status');
 }
 
-/**
- * Testa um token da API do TikTok
- */
-export async function testTikTokToken(token?: string): Promise<{
-  success: boolean;
-  message: string;
-}> {
-  return await safeJsonFetch('/api/tiktok/test', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ token }),
+function buildQueryString(params?: Record<string, string | number | boolean | undefined>): string {
+  if (!params) return '';
+  const search = new URLSearchParams();
+  Object.entries(params).forEach(([key, val]) => {
+    if (val !== undefined && val !== null && val !== '') {
+      search.set(key, String(val));
+    }
   });
+  const str = search.toString();
+  return str ? `?${str}` : '';
 }
 
-// Alias de retrocompatibilidade
-export const testMetaToken = testTikTokToken;
+export async function fetchPostZenStatus(): Promise<PostZenStatus> {
+  return await safeJsonFetch<PostZenStatus>('/api/integrations/postzen/status/');
+}
+
+export async function fetchPostZenProfiles(refresh = false): Promise<PostZenProfilesResponse> {
+  const qs = buildQueryString(refresh ? { refresh: true } : undefined);
+  return await safeJsonFetch<PostZenProfilesResponse>(`/api/integrations/postzen/profiles/${qs}`);
+}
+
+export async function requestPostZenConnectUrl(params?: {
+  profileId?: string;
+  accountId?: string;
+  redirectUrl?: string;
+}): Promise<PostZenConnectUrlResponse> {
+  const qs = buildQueryString(params);
+  return await safeJsonFetch<PostZenConnectUrlResponse>(`/api/integrations/postzen/connect/url/${qs}`);
+}
+
+export async function fetchPostZenAccounts(refresh = false): Promise<PostZenAccountsResponse> {
+  const qs = buildQueryString(refresh ? { refresh: true } : undefined);
+  return await safeJsonFetch<PostZenAccountsResponse>(`/api/integrations/postzen/accounts/${qs}`);
+}
+
+export async function fetchPostZenAnalytics(params?: {
+  accountId?: string;
+  postId?: string;
+  fromDate?: string;
+  toDate?: string;
+  page?: number;
+  limit?: number;
+  sortBy?: string;
+  order?: 'asc' | 'desc';
+  includeInsights?: boolean;
+  refresh?: boolean;
+}): Promise<PostZenAnalyticsResponse> {
+  const qs = buildQueryString(params);
+  return await safeJsonFetch<PostZenAnalyticsResponse>(`/api/integrations/postzen/analytics/${qs}`);
+}
+
+export async function fetchPostZenFollowers(params?: {
+  accountId?: string;
+  fromDate?: string;
+  toDate?: string;
+  granularity?: string;
+  refresh?: boolean;
+}): Promise<PostZenFollowerStatsResponse> {
+  const qs = buildQueryString(params);
+  return await safeJsonFetch<PostZenFollowerStatsResponse>(`/api/integrations/postzen/followers/${qs}`);
+}
+
+export async function fetchPostZenComments(params?: {
+  accountId?: string;
+  postId?: string;
+  page?: number;
+  limit?: number;
+  cursor?: string;
+  refresh?: boolean;
+}): Promise<PostZenCommentsResponse> {
+  const qs = buildQueryString(params);
+  return await safeJsonFetch<PostZenCommentsResponse>(`/api/integrations/postzen/comments/${qs}`);
+}
 

@@ -56,7 +56,13 @@ app.all('/api/*', (req, res) => {
 
   const handleInternal = async () => {
     try {
-      const result = await dispatchApiRoute(pathname, req.method, req.body, query);
+      const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
+      const origin = req.headers.host ? `${proto}://${req.headers.host}` : undefined;
+      const acceptHeader = String(req.headers.accept || '');
+      const result = await dispatchApiRoute(pathname, req.method, req.body, query, { origin, acceptHeader });
+      if (result.redirectTo) {
+        return res.redirect(result.status, result.redirectTo);
+      }
       res.status(result.status).json(result.data);
     } catch (e: any) {
       res.status(500).json({ error: e?.message || 'Erro no gateway' });

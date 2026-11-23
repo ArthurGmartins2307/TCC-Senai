@@ -139,8 +139,10 @@ CORS_ALLOW_HEADERS = [
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
 GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash')
 
-TIKTOK_CLIENT_KEY = os.environ.get('TIKTOK_CLIENT_KEY', '')
-TIKTOK_CLIENT_SECRET = os.environ.get('TIKTOK_CLIENT_SECRET', '')
-TIKTOK_ACCESS_TOKEN = os.environ.get('TIKTOK_ACCESS_TOKEN', '')
-TIKTOK_API_BASE = "https://open.tiktokapis.com/v2"
-TIKTOK_RESEARCH_API_BASE = "https://open.tiktokapis.com/v2/research"
+# Provedor Exclusivo para Contas Autorizadas TikTok: PostZen
+POSTZEN_API_KEY = (os.environ.get('POSTZEN_API_KEY') or '').strip()
+POSTZEN_BASE_URL = (os.environ.get('POSTZEN_BASE_URL') or '').strip().rstrip('/') or 'https://api.postzen.dev'
+POSTZEN_TIMEOUT_SECONDS = float(os.environ.get('POSTZEN_TIMEOUT_SECONDS', '10'))
+POSTZEN_CACHE_TTL_SECONDS = int(os.environ.get('POSTZEN_CACHE_TTL_SECONDS', '120'))
+POSTZEN_MAX_RETRIES = int(os.environ.get('POSTZEN_MAX_RETRIES', '2'))
+

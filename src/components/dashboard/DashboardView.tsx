@@ -26,6 +26,7 @@ import { ReportExportModal } from './ReportExportModal';
 import { HistoryDrawer } from './HistoryDrawer';
 import { NewAnalysisModal } from './NewAnalysisModal';
 import { FactCheckModal } from '../factcheck/FactCheckModal';
+import { PostZenInsightsPanel } from '../integrations/PostZenInsightsPanel';
 
 interface DashboardViewProps {
   report: InvestigationReport;
@@ -92,6 +93,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         onSelectPost={(post) => setSelectedPost(post)}
         onFactCheckPost={(post) => setFactCheckingPost(post)}
       />
+
+      {/* SEÇÃO COMPLEMENTAR: MÉTRICAS DE CONTAS AUTORIZADAS (POSTZEN - SOMENTE LEITURA) */}
+      <PostZenInsightsPanel compact={true} defaultExpanded={false} />
 
       {/* Modais de Suporte e Detalhamento */}
       <PostDetailModal

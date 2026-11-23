@@ -9,6 +9,7 @@ import {
   InvestigationReport,
   TikTokProfile,
   TikTokVideo,
+  PostZenOAuthCallbackBanner,
 } from './types';
 import { calculateStatisticalSummary } from './utils/statistics';
 import { DEMO_DATASETS } from './data/mockProfiles';
@@ -68,18 +69,39 @@ export default function App() {
   const [isNewAnalysisOpen, setIsNewAnalysisOpen] = useState(false);
   const [isDirectFactCheckOpen, setIsDirectFactCheckOpen] = useState(false);
   const [isApiModalOpen, setIsApiModalOpen] = useState(false);
+  const [apiModalTab, setApiModalTab] = useState<'status' | 'postzen'>('status');
+  const [postzenOAuthBanner, setPostzenOAuthBanner] = useState<PostZenOAuthCallbackBanner | null>(null);
 
   // Caso demo ativo
   const [selectedDemoId, setSelectedDemoId] = useState<string>('saude_vital');
 
-  // Token oficial do TikTok salvo pelo usuário
-  const [tiktokToken, setTiktokToken] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem('fatooufarsa_tiktok_token') || null;
-    } catch {
-      return null;
+  // Detectar retorno do callback OAuth do PostZen na URL
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const statusParam = params.get('postzen_connect');
+    if (statusParam === 'success' || statusParam === 'error') {
+      const accountsCountRaw = params.get('accountsCount');
+      setPostzenOAuthBanner({
+        status: statusParam,
+        errorCode: params.get('errorCode') || undefined,
+        message: params.get('message') || undefined,
+        username: params.get('username') || undefined,
+        accountsCount: accountsCountRaw ? Number(accountsCountRaw) : undefined,
+      });
+      setApiModalTab('postzen');
+      setIsApiModalOpen(true);
+
+      params.delete('postzen_connect');
+      params.delete('errorCode');
+      params.delete('message');
+      params.delete('username');
+      params.delete('accountsCount');
+      const remaining = params.toString();
+      const cleanUrl = `${window.location.pathname || '/'}${remaining ? `?${remaining}` : ''}`;
+      window.history.replaceState(null, '', cleanUrl);
     }
-  });
+  }, []);
 
   // Relatório ativo inicial
   const [activeReport, setActiveReport] = useState<InvestigationReport>(() => {
@@ -239,11 +261,10 @@ export default function App() {
     setIsLoadingAi(true);
 
     try {
-      // 1. Consulta dados na TikTok Display API v2 oficial (ou fallback transparente)
+      // 1. Consulta dados via provedor exclusivo PostZen (contas autorizadas) ou fallback transparente
       const tiktokData = await fetchTikTokProfileData(
         input,
-        manualTranscript,
-        tiktokToken || undefined
+        manualTranscript
       );
 
       const targetProfile: TikTokProfile = {
@@ -367,8 +388,10 @@ export default function App() {
             onSelectDemo={handleSelectDemoScenario}
             isLoading={isLoadingAi}
             onOpenDirectFactCheck={() => setIsDirectFactCheckOpen(true)}
-            onOpenApiModal={() => setIsApiModalOpen(true)}
-            isTikTokConnected={Boolean(tiktokToken)}
+            onOpenApiModal={() => {
+              setApiModalTab('status');
+              setIsApiModalOpen(true);
+            }}
           />
         ) : (
           <DashboardView
@@ -432,7 +455,10 @@ export default function App() {
             </a>
             <span className="text-slate-300 dark:text-slate-700">•</span>
             <button
-              onClick={() => setIsApiModalOpen(true)}
+              onClick={() => {
+                setApiModalTab('status');
+                setIsApiModalOpen(true);
+              }}
               className="text-slate-600 dark:text-slate-400 hover:text-[#003876] dark:hover:text-blue-400 hover:underline transition-colors cursor-pointer"
             >
               Status das APIs
@@ -493,7 +519,9 @@ export default function App() {
       <ApiIntegrationsModal
         isOpen={isApiModalOpen}
         onClose={() => setIsApiModalOpen(false)}
-        onTokenChange={setTiktokToken}
+        initialTab={apiModalTab}
+        oauthResult={postzenOAuthBanner}
+        onDismissOAuthResult={() => setPostzenOAuthBanner(null)}
       />
     </div>
   );

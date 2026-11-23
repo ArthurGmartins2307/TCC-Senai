@@ -1,10 +1,14 @@
 /**
- * Fato ou Farsa - Serviço de Coleta e Normalização de Dados da TikTok API
- * Integração com APIs oficiais da TikTok for Developers:
- * 1. TikTok Display API (Vídeos e métricas do criador autorizado via Login Kit)
- * 2. TikTok Research API (Acesso restrito e qualificado a pesquisadores acadêmicos)
- * 3. Fluxo de Fallback para inserção de transcrições, legendas e dados informados
+ * Fato ou Farsa - Serviço de Coleta e Normalização de Dados do TikTok
+ * Utiliza exclusivamente o PostZen como provedor de dados de contas TikTok conectadas/autorizadas,
+ * combinado com entrada manual de transcrições/legendas e Sandbox Didático (anti-scraping).
  */
+
+import {
+  PostZenClient,
+  listConnectedTikTokAccounts,
+  fetchTikTokAnalytics,
+} from './postzenService.ts';
 
 export interface TikTokProfileData {
   username: string;
@@ -46,16 +50,16 @@ export interface TikTokVideoData {
 }
 
 export interface TikTokApiAuditResult {
-  source: 'tiktok_display_api' | 'tiktok_research_api' | 'sandbox_dataset' | 'manual_input';
+  source: 'postzen_api' | 'sandbox_dataset' | 'manual_input';
   isLiveApi: boolean;
   statusMessage: string;
   retrievedAt: string;
   profile: TikTokProfileData;
   posts: TikTokVideoData[];
   apiDetails: {
+    provider?: string;
     endpointUsed?: string;
-    rateLimitRemaining?: string;
-    scopesGranted?: string[];
+    connectionType?: string;
   };
 }
 
@@ -145,102 +149,92 @@ export function normalizeMetricValue(val: any): number | null {
 }
 
 /**
- * Coleta e normaliza dados do TikTok
+ * Coleta e normaliza dados do TikTok exclusivamente via PostZen (para contas autorizadas)
+ * ou fallback transparente para entrada manual / amostragem didática.
  */
 export async function fetchTikTokData(
   input: string,
-  manualTranscript?: string,
-  userToken?: string
+  manualTranscript?: string
 ): Promise<TikTokApiAuditResult> {
   const normalized = normalizeTikTokInput(input);
   const now = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  const targetUser = normalized.username || 'conteudo_tiktok';
 
-  const activeToken = userToken || process.env.TIKTOK_ACCESS_TOKEN;
-
-  // 1. Caso haja token ativo configurado, tenta a chamada real à TikTok Display API
-  if (activeToken) {
+  // 1. Consulta exclusiva ao PostZen para contas TikTok conectadas/autorizadas
+  const pzClient = new PostZenClient();
+  if (pzClient.isConfigured) {
     try {
-      const response = await fetch('https://open.tiktokapis.com/v2/user/info/?fields=open_id,union_id,avatar_url,display_name,bio_description,profile_deep_link,is_verified,follower_count,following_count,likes_count,video_count', {
-        headers: {
-          Authorization: `Bearer ${activeToken}`,
-        },
-      });
+      const accountsRes = await listConnectedTikTokAccounts(pzClient, true);
+      const matchedAccount = accountsRes.accounts.find(
+        (acc) =>
+          acc.username.toLowerCase() === targetUser.toLowerCase() ||
+          acc.id === targetUser
+      );
 
-      if (response.ok) {
-        const data = await response.json();
-        const u = data.data?.user || {};
+      if (matchedAccount && matchedAccount.isActive) {
+        const analytics = await fetchTikTokAnalytics(
+          { accountId: matchedAccount.id, includeInsights: true },
+          pzClient
+        );
+        const insightsObj = analytics.accountInsights?.insights || {};
+        const followerCount =
+          normalizeMetricValue(insightsObj.followerCount ?? insightsObj.followersCount) || 0;
 
-        const profile: TikTokProfileData = {
-          username: normalized.username || 'usuario_tiktok',
-          fullName: u.display_name || normalized.username || 'Criador TikTok',
-          avatarUrl: u.avatar_url || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=160',
-          isVerified: Boolean(u.is_verified),
-          followersCount: normalizeMetricValue(u.follower_count) || 0,
-          followingCount: normalizeMetricValue(u.following_count) || 0,
-          likesReceivedCount: normalizeMetricValue(u.likes_count) || 0,
-          videosCount: normalizeMetricValue(u.video_count) || 0,
-          biography: u.bio_description || 'Perfil auditado via TikTok Display API.',
-          category: 'Criador Oficial TikTok',
-          profileUrl: u.profile_deep_link || `https://www.tiktok.com/@${normalized.username}`,
-          joinedDate: 'Autorizado via Login Kit',
-        };
-
-        // Buscar lista de vídeos autorizados
-        const videoRes = await fetch('https://open.tiktokapis.com/v2/video/list/?fields=id,title,video_description,duration,cover_image_url,share_url,view_count,like_count,comment_count,share_count', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${activeToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ max_count: 10 }),
-        });
-
-        let posts: TikTokVideoData[] = [];
-        if (videoRes.ok) {
-          const vData = await videoRes.json();
-          const list = vData.data?.videos || [];
-          posts = list.map((v: any, idx: number) => ({
-            id: v.id || `tiktok_${idx}`,
-            videoId: v.id,
-            type: 'video' as const,
-            caption: v.video_description || v.title || 'Vídeo publicado no TikTok.',
-            transcript: manualTranscript || undefined,
-            timestamp: new Date().toISOString(),
-            formattedDate: 'Recente',
-            viewsCount: normalizeMetricValue(v.view_count),
-            likesCount: normalizeMetricValue(v.like_count),
-            commentsCount: normalizeMetricValue(v.comment_count),
-            sharesCount: normalizeMetricValue(v.share_count),
-            durationSeconds: normalizeMetricValue(v.duration),
-            url: v.share_url || `https://www.tiktok.com/@${profile.username}`,
-            thumbnailUrl: v.cover_image_url || 'https://images.unsplash.com/photo-1611162617213-7d7a39e9b1d7?w=400',
-            isOutlier: false,
-            anomalyScore: 0,
-            suspicionFlags: [],
-          }));
-        }
+        const posts: TikTokVideoData[] = analytics.posts.map((p, idx) => ({
+          id: p.postId || `postzen_${idx}`,
+          videoId: p.postId,
+          type: 'video',
+          caption: p.title || 'Publicação TikTok conectada via PostZen.',
+          transcript: idx === 0 && manualTranscript ? manualTranscript : undefined,
+          timestamp: p.publishedAt || new Date().toISOString(),
+          formattedDate: p.publishedAt ? String(p.publishedAt).slice(0, 10) : 'Recente',
+          viewsCount: p.metrics.views,
+          likesCount: p.metrics.likes,
+          commentsCount: p.metrics.comments,
+          sharesCount: p.metrics.shares,
+          savesCount: p.metrics.saves,
+          url: p.permalink || `https://www.tiktok.com/@${matchedAccount.username}`,
+          thumbnailUrl: 'https://images.unsplash.com/photo-1611162617213-7d7a39e9b1d7?w=400',
+          isOutlier: false,
+          anomalyScore: 0,
+          suspicionFlags: [],
+        }));
 
         return {
-          source: 'tiktok_display_api',
+          source: 'postzen_api',
           isLiveApi: true,
-          statusMessage: 'Dados coletados em tempo real via TikTok Display API (conta autorizada).',
+          statusMessage: 'Dados coletados em tempo real via PostZen API para conta TikTok conectada.',
           retrievedAt: now,
-          profile,
+          profile: {
+            username: matchedAccount.username,
+            fullName: matchedAccount.displayName || matchedAccount.username,
+            avatarUrl:
+              matchedAccount.profilePicture ||
+              'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=160',
+            isVerified: false,
+            followersCount: followerCount,
+            followingCount: 0,
+            likesReceivedCount: 0,
+            videosCount: posts.length,
+            biography: `Conta TikTok conectada via PostZen (${matchedAccount.connectionLabel}).`,
+            category: 'Conta Autorizada PostZen',
+            profileUrl: `https://www.tiktok.com/@${matchedAccount.username}`,
+            joinedDate: 'Conectado via PostZen OAuth',
+          },
           posts,
           apiDetails: {
-            endpointUsed: 'https://open.tiktokapis.com/v2/user/info/',
-            scopesGranted: ['user.info.basic', 'video.list'],
+            provider: 'PostZen',
+            endpointUsed: '/v1/accounts e /v1/analytics',
+            connectionType: matchedAccount.connectionType,
           },
         };
       }
     } catch (err) {
-      console.warn('Erro ao chamar TikTok Display API oficial. Prosseguindo para fallback estruturado:', err);
+      console.warn('Aviso ao consultar conta autorizada no PostZen. Prosseguindo para fallback estruturado:', err);
     }
   }
 
   // 2. Fallback Transparente com dados informados ou datasets didáticos
-  const targetUser = normalized.username || 'conteudo_tiktok';
-
   const profile: TikTokProfileData = {
     username: targetUser,
     fullName: targetUser.charAt(0).toUpperCase() + targetUser.slice(1).replace(/_/g, ' '),
@@ -250,7 +244,7 @@ export async function fetchTikTokData(
     followingCount: 160,
     likesReceivedCount: 420000,
     videosCount: 28,
-    biography: `Criador de conteúdo no TikTok (@${targetUser}). Investigação baseada em metadados públicos e evidências factuais.`,
+    biography: `Criador de conteúdo no TikTok (@${targetUser}). Investigação baseada em metadados informados e evidências factuais.`,
     category: 'Criador de Conteúdo',
     profileUrl: `https://www.tiktok.com/@${targetUser}`,
     joinedDate: '2023',
@@ -292,7 +286,7 @@ export async function fetchTikTokData(
       timestamp: new Date(Date.now() - 6 * 86400000).toISOString(),
       formattedDate: 'Há 6 dias',
       viewsCount: 1250000,
-      likesCount: 980, // Discrepância
+      likesCount: 980,
       commentsCount: 1840,
       sharesCount: 4200,
       savesCount: 920,
@@ -310,60 +304,14 @@ export async function fetchTikTokData(
     isLiveApi: false,
     statusMessage: manualTranscript
       ? 'Dados informados manualmente pelo usuário para checagem com evidências.'
-      : 'Modo seguro/didático com amostragem estatística representativa do TikTok.',
+      : 'Modo seguro/didático com amostragem representativa (contas não conectadas no PostZen).',
     retrievedAt: now,
     profile,
     posts,
     apiDetails: {
+      provider: 'PostZen (exclusivo) + Entrada Manual',
       endpointUsed: 'Local Fallback & Input Validation',
     },
   };
 }
 
-/**
- * Testa de forma independente as credenciais da TikTok API
- */
-export async function testTikTokConnection(token?: string): Promise<{
-  success: boolean;
-  message: string;
-  details?: any;
-}> {
-  const activeToken = token || process.env.TIKTOK_ACCESS_TOKEN;
-
-  if (!activeToken) {
-    return {
-      success: false,
-      message:
-        'A variável TIKTOK_ACCESS_TOKEN não está configurada no ambiente. O sistema está operando no modo didático de demonstração e checagem direta de legendas.',
-    };
-  }
-
-  try {
-    const res = await fetch('https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name', {
-      headers: {
-        Authorization: `Bearer ${activeToken}`,
-      },
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      return {
-        success: true,
-        message: `Conexão com a TikTok Display API confirmada com sucesso! Usuário: ${data.data?.user?.display_name || 'Conta TikTok Autorizada'}.`,
-        details: data,
-      };
-    }
-
-    const errData = await res.json().catch(() => ({}));
-    return {
-      success: false,
-      message: `A API do TikTok retornou erro (${res.status}): ${errData.error?.message || errData.message || 'Token expirado ou sem permissões suficientes'}.`,
-      details: errData,
-    };
-  } catch (e: any) {
-    return {
-      success: false,
-      message: `Falha na requisição HTTPS à API do TikTok: ${e.message}`,
-    };
-  }
-}
