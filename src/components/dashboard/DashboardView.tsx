@@ -1,21 +1,9 @@
 /**
  * Fato ou Farsa - Painel de Análise Focado (DashboardView para TikTok)
- * A. Profile Overview (Visão geral do criador/vídeo)
- * B. Key Metrics (4 cards de métricas)
- * C. Publication Analysis (Tabela de vídeos do TikTok + Gráfico)
- * D. AI Assessment ("Resultado da análise")
- * E. Reporting Guidance ("Consultar opções de denúncia no TikTok")
- * F. Fact-Checking de Vídeos com Evidências Verificadas
  */
 
 import React, { useState } from 'react';
-import {
-  TikTokProfile,
-  TikTokVideo,
-  StatisticalSummary,
-  AIAnalysisResult,
-  InvestigationReport,
-} from '../../types';
+import { InvestigationMode, InvestigationReport, TikTokVideo } from '../../types';
 import { ProfileOverviewCard } from './ProfileOverviewCard';
 import { KeyMetricsSection } from './KeyMetricsSection';
 import { PublicationAnalysisSection } from './PublicationAnalysisSection';
@@ -26,13 +14,16 @@ import { ReportExportModal } from './ReportExportModal';
 import { HistoryDrawer } from './HistoryDrawer';
 import { NewAnalysisModal } from './NewAnalysisModal';
 import { FactCheckModal } from '../factcheck/FactCheckModal';
-import { PostZenInsightsPanel } from '../integrations/PostZenInsightsPanel';
 
 interface DashboardViewProps {
   report: InvestigationReport;
   onBackToHome: () => void;
   onSelectDemoScenario: (demoId: string) => void;
-  onPerformNewAnalysis: (username: string, manualTranscript?: string) => void;
+  onPerformNewAnalysis: (
+    usernameOrUrl: string,
+    manualTranscript?: string,
+    options?: { mode?: InvestigationMode; videoLimit?: number }
+  ) => void;
   onRefreshAi: () => void;
   isLoadingAi: boolean;
   historyReports: InvestigationReport[];
@@ -43,7 +34,6 @@ interface DashboardViewProps {
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   report,
-  onBackToHome,
   onSelectDemoScenario,
   onPerformNewAnalysis,
   onRefreshAi,
@@ -67,6 +57,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         profile={report.profile}
         totalPosts={report.posts.length}
         isDemo={report.isDemo}
+        dataSource={report.dataSource}
+        statusMessage={report.statusMessage}
         selectedDemoId={selectedDemoId}
         onSelectDemo={onSelectDemoScenario}
         onNewAnalysis={() => setIsNewAnalysisOpen(true)}
@@ -75,7 +67,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         investigatedAt={report.aiAnalysis.investigatedAt || report.createdAt}
       />
 
-      {/* SEÇÃO B: MÉTRICAS PRINCIPAIS (4 cards compactos e objetivos) */}
+      {/* SEÇÃO B: MÉTRICAS PRINCIPAIS */}
       <KeyMetricsSection stats={report.statistics} />
 
       {/* SEÇÃO D: RESULTADO DA ANÁLISE (IA FORENSE & CONTEXTO) */}
@@ -86,16 +78,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         onOpenReporting={() => setIsReportingOpen(true)}
       />
 
-      {/* SEÇÃO C: ANÁLISE DE PUBLICAÇÕES (Tabela de vídeos do TikTok + Gráfico) */}
+      {/* SEÇÃO C: ANÁLISE DE PUBLICAÇÕES */}
       <PublicationAnalysisSection
         posts={report.posts}
         stats={report.statistics}
         onSelectPost={(post) => setSelectedPost(post)}
         onFactCheckPost={(post) => setFactCheckingPost(post)}
       />
-
-      {/* SEÇÃO COMPLEMENTAR: MÉTRICAS DE CONTAS AUTORIZADAS (POSTZEN - SOMENTE LEITURA) */}
-      <PostZenInsightsPanel compact={true} defaultExpanded={false} />
 
       {/* Modais de Suporte e Detalhamento */}
       <PostDetailModal

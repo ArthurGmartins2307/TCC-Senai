@@ -1,14 +1,19 @@
 /**
- * Fato ou Farsa - Serviço de Coleta e Normalização de Dados do TikTok
- * Utiliza exclusivamente o PostZen como provedor de dados de contas TikTok conectadas/autorizadas,
- * combinado com entrada manual de transcrições/legendas e Sandbox Didático (anti-scraping).
+ * Fato ou Farsa - Serviço de Coleta e Normalização de Dados do TikTok via Apify
+ * Utiliza exclusivamente o Apify como provedor de coleta pública sob demanda,
+ * com suporte opcional a transcrição/legenda manual sem inventar métricas.
  */
 
 import {
-  PostZenClient,
-  listConnectedTikTokAccounts,
-  fetchTikTokAnalytics,
-} from './postzenService.ts';
+  ApifyApiError,
+  ApifyClient,
+  parseTikTokInput,
+  normalizeMetricValue,
+  runTikTokInvestigation,
+  validateProfileLimit,
+} from './apifyService.ts';
+
+export { normalizeMetricValue };
 
 export interface TikTokProfileData {
   username: string;
@@ -16,6 +21,7 @@ export interface TikTokProfileData {
   avatarUrl: string;
   isVerified: boolean;
   followersCount: number;
+  followersCountAvailable?: boolean;
   followingCount: number;
   likesReceivedCount: number;
   videosCount: number;
@@ -33,6 +39,7 @@ export interface TikTokVideoData {
   caption: string;
   transcript?: string;
   soundTitle?: string;
+  hashtags?: string[];
   timestamp: string;
   formattedDate: string;
   viewsCount: number | null;
@@ -50,268 +57,137 @@ export interface TikTokVideoData {
 }
 
 export interface TikTokApiAuditResult {
-  source: 'postzen_api' | 'sandbox_dataset' | 'manual_input';
+  mode?: 'profile' | 'video';
+  source: 'apify_api' | 'sandbox_dataset' | 'manual_input';
   isLiveApi: boolean;
   statusMessage: string;
   retrievedAt: string;
+  runId?: string;
   profile: TikTokProfileData;
   posts: TikTokVideoData[];
+  comments?: Array<Record<string, any>>;
+  missingFields?: string[];
   apiDetails: {
     provider?: string;
     endpointUsed?: string;
-    connectionType?: string;
+    runId?: string;
   };
 }
 
 /**
- * Normaliza e valida nomes de usuário, IDs ou links de vídeos do TikTok
+ * Normaliza e valida nomes de usuário, IDs ou links do TikTok.
+ * Mantém assinatura compatível com os testes unitários existentes.
  */
-export function normalizeTikTokInput(input: string): {
+export function normalizeTikTokInput(
+  input: string,
+  expectedMode: 'auto' | 'profile' | 'video' = 'auto'
+): {
   type: 'profile' | 'video' | 'username';
+  inputKind: string;
   username?: string;
   videoId?: string;
   cleanInput: string;
+  canonicalUrl: string;
+  isShortUrl: boolean;
 } {
-  const trimmed = input.trim();
-  if (!trimmed) {
-    throw new Error('Entrada vazia. Por favor, forneça um link de vídeo, perfil ou @usuário do TikTok.');
-  }
-
-  // Se for URL completa do TikTok
-  if (trimmed.includes('tiktok.com')) {
-    try {
-      const parsed = new URL(trimmed.startsWith('http') ? trimmed : `https://${trimmed}`);
-      const segments = parsed.pathname.split('/').filter(Boolean);
-
-      // Ex: tiktok.com/@usuario/video/7378291048192019482
-      const userIdx = segments.findIndex((s) => s.startsWith('@'));
-      const videoIdx = segments.findIndex((s) => s === 'video');
-
-      if (userIdx !== -1 && videoIdx !== -1 && segments[videoIdx + 1]) {
-        const username = segments[userIdx].replace('@', '');
-        const videoId = segments[videoIdx + 1];
-        return {
-          type: 'video',
-          username,
-          videoId,
-          cleanInput: `@${username} (Vídeo ${videoId})`,
-        };
-      }
-
-      if (userIdx !== -1) {
-        const username = segments[userIdx].replace('@', '');
-        return {
-          type: 'profile',
-          username,
-          cleanInput: `@${username}`,
-        };
-      }
-    } catch {
-      // continua para fallback de texto
-    }
-  }
-
-  // Se for ID numérico de vídeo
-  if (/^\d{15,22}$/.test(trimmed)) {
+  try {
+    const parsed = parseTikTokInput(input, expectedMode);
     return {
-      type: 'video',
-      videoId: trimmed,
-      cleanInput: `Vídeo ${trimmed}`,
+      type: parsed.inputKind === 'profile_username' ? 'username' : parsed.mode,
+      inputKind: parsed.inputKind,
+      username: parsed.username,
+      videoId: parsed.videoId,
+      cleanInput: parsed.cleanInput,
+      canonicalUrl: parsed.canonicalUrl,
+      isShortUrl: parsed.isShortUrl,
     };
+  } catch (err: any) {
+    throw new Error(err?.message || 'Entrada do TikTok inválida.');
   }
-
-  // Nome de usuário com ou sem @
-  const cleanUsername = trimmed.replace(/^@+/, '').replace(/\/$/, '').trim();
-  const validUserRegex = /^[a-zA-Z0-9._]{1,30}$/;
-  if (!validUserRegex.test(cleanUsername)) {
-    throw new Error(
-      `Identificador do TikTok inválido ("${trimmed}"). O nome de usuário deve conter apenas letras, números, sublinhados ou pontos (máximo 30 caracteres).`
-    );
-  }
-
-  return {
-    type: 'username',
-    username: cleanUsername,
-    cleanInput: `@${cleanUsername}`,
-  };
 }
 
 /**
- * Normaliza valores numéricos garantindo distinção absoluta entre:
- * - 0 (valor real de zero métricas)
- * - null (contador não exposto ou restrito pela API)
- */
-export function normalizeMetricValue(val: any): number | null {
-  if (val === null || val === undefined) return null;
-  const num = Number(val);
-  if (isNaN(num)) return null;
-  return Math.max(0, Math.round(num));
-}
-
-/**
- * Coleta e normaliza dados do TikTok exclusivamente via PostZen (para contas autorizadas)
- * ou fallback transparente para entrada manual / amostragem didática.
+ * Coleta e normaliza dados dinâmicos do TikTok exclusivamente via Apify
+ * ou processa entrada manual explícita sem inventar métricas.
  */
 export async function fetchTikTokData(
   input: string,
-  manualTranscript?: string
+  manualTranscript?: string,
+  options?: { mode?: 'auto' | 'profile' | 'video'; videoLimit?: number }
 ): Promise<TikTokApiAuditResult> {
-  const normalized = normalizeTikTokInput(input);
-  const now = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
-  const targetUser = normalized.username || 'conteudo_tiktok';
+  const expectedMode = options?.mode || 'auto';
+  const parsed = parseTikTokInput(input, expectedMode);
+  const apify = new ApifyClient();
 
-  // 1. Consulta exclusiva ao PostZen para contas TikTok conectadas/autorizadas
-  const pzClient = new PostZenClient();
-  if (pzClient.isConfigured) {
-    try {
-      const accountsRes = await listConnectedTikTokAccounts(pzClient, true);
-      const matchedAccount = accountsRes.accounts.find(
-        (acc) =>
-          acc.username.toLowerCase() === targetUser.toLowerCase() ||
-          acc.id === targetUser
-      );
-
-      if (matchedAccount && matchedAccount.isActive) {
-        const analytics = await fetchTikTokAnalytics(
-          { accountId: matchedAccount.id, includeInsights: true },
-          pzClient
-        );
-        const insightsObj = analytics.accountInsights?.insights || {};
-        const followerCount =
-          normalizeMetricValue(insightsObj.followerCount ?? insightsObj.followersCount) || 0;
-
-        const posts: TikTokVideoData[] = analytics.posts.map((p, idx) => ({
-          id: p.postId || `postzen_${idx}`,
-          videoId: p.postId,
-          type: 'video',
-          caption: p.title || 'Publicação TikTok conectada via PostZen.',
-          transcript: idx === 0 && manualTranscript ? manualTranscript : undefined,
-          timestamp: p.publishedAt || new Date().toISOString(),
-          formattedDate: p.publishedAt ? String(p.publishedAt).slice(0, 10) : 'Recente',
-          viewsCount: p.metrics.views,
-          likesCount: p.metrics.likes,
-          commentsCount: p.metrics.comments,
-          sharesCount: p.metrics.shares,
-          savesCount: p.metrics.saves,
-          url: p.permalink || `https://www.tiktok.com/@${matchedAccount.username}`,
-          thumbnailUrl: 'https://images.unsplash.com/photo-1611162617213-7d7a39e9b1d7?w=400',
-          isOutlier: false,
-          anomalyScore: 0,
-          suspicionFlags: [],
-        }));
-
-        return {
-          source: 'postzen_api',
-          isLiveApi: true,
-          statusMessage: 'Dados coletados em tempo real via PostZen API para conta TikTok conectada.',
-          retrievedAt: now,
-          profile: {
-            username: matchedAccount.username,
-            fullName: matchedAccount.displayName || matchedAccount.username,
-            avatarUrl:
-              matchedAccount.profilePicture ||
-              'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=160',
-            isVerified: false,
-            followersCount: followerCount,
-            followingCount: 0,
-            likesReceivedCount: 0,
-            videosCount: posts.length,
-            biography: `Conta TikTok conectada via PostZen (${matchedAccount.connectionLabel}).`,
-            category: 'Conta Autorizada PostZen',
-            profileUrl: `https://www.tiktok.com/@${matchedAccount.username}`,
-            joinedDate: 'Conectado via PostZen OAuth',
-          },
-          posts,
-          apiDetails: {
-            provider: 'PostZen',
-            endpointUsed: '/v1/accounts e /v1/analytics',
-            connectionType: matchedAccount.connectionType,
-          },
-        };
-      }
-    } catch (err) {
-      console.warn('Aviso ao consultar conta autorizada no PostZen. Prosseguindo para fallback estruturado:', err);
-    }
+  if (apify.isConfigured) {
+    const result = await runTikTokInvestigation({
+      input,
+      mode: parsed.mode,
+      videoLimit: parsed.mode === 'profile' ? validateProfileLimit(options?.videoLimit) : 1,
+      manualTranscript,
+      client: apify,
+    });
+    return result as TikTokApiAuditResult;
+  } else if (!manualTranscript?.trim()) {
+    throw new ApifyApiError(
+      'Credencial APIFY_API_TOKEN não configurada no servidor. Configure seu token do Apify no arquivo .env ou informe manualmente a legenda/transcrição para checagem factual.',
+      503,
+      'missing_api_token'
+    );
   }
 
-  // 2. Fallback Transparente com dados informados ou datasets didáticos
-  const profile: TikTokProfileData = {
-    username: targetUser,
-    fullName: targetUser.charAt(0).toUpperCase() + targetUser.slice(1).replace(/_/g, ' '),
-    avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=160&auto=format&fit=crop&q=80',
-    isVerified: false,
-    followersCount: 84000,
-    followingCount: 160,
-    likesReceivedCount: 420000,
-    videosCount: 28,
-    biography: `Criador de conteúdo no TikTok (@${targetUser}). Investigação baseada em metadados informados e evidências factuais.`,
-    category: 'Criador de Conteúdo',
-    profileUrl: `https://www.tiktok.com/@${targetUser}`,
-    joinedDate: '2023',
-  };
-
-  const mainCaption = manualTranscript
-    ? `Alegação submetida para verificação: "${manualTranscript.slice(0, 160)}..."`
-    : `Vídeo do TikTok em circulação com alegações em análise pelo motor forense.`;
-
-  const posts: TikTokVideoData[] = [
-    {
-      id: `post_${targetUser}_1`,
-      videoId: normalized.videoId || '7378291048192019482',
-      type: 'video',
-      caption: mainCaption,
-      transcript: manualTranscript || 'Transcrição de áudio em processamento.',
-      soundTitle: `som original - @${targetUser}`,
-      timestamp: new Date(Date.now() - 2 * 86400000).toISOString(),
-      formattedDate: 'Há 2 dias',
-      viewsCount: 450000,
-      likesCount: 5200,
-      commentsCount: 680,
-      sharesCount: 1900,
-      savesCount: 1400,
-      durationSeconds: 42,
-      url: `https://www.tiktok.com/@${targetUser}`,
-      thumbnailUrl: 'https://images.unsplash.com/photo-1611162617213-7d7a39e9b1d7?w=400&auto=format&fit=crop&q=80',
-      isOutlier: false,
-      anomalyScore: 18,
-      suspicionFlags: manualTranscript ? ['Texto inserido manualmente para checagem cruzada'] : [],
-    },
-    {
-      id: `post_${targetUser}_2`,
-      videoId: '7372910481920192831',
-      type: 'video',
-      caption: 'Veja o comunicado antes que apaguem! Mais informações no link da bio. #urgente',
-      transcript: 'Informação confirmada que o sistema não quer que você veja.',
-      soundTitle: 'Dramatic Cinematic Beats',
-      timestamp: new Date(Date.now() - 6 * 86400000).toISOString(),
-      formattedDate: 'Há 6 dias',
-      viewsCount: 1250000,
-      likesCount: 980,
-      commentsCount: 1840,
-      sharesCount: 4200,
-      savesCount: 920,
-      durationSeconds: 35,
-      url: `https://www.tiktok.com/@${targetUser}`,
-      thumbnailUrl: 'https://images.unsplash.com/photo-1551836022-d5d88e9218df?w=400&auto=format&fit=crop&q=80',
-      isOutlier: true,
-      anomalyScore: 72,
-      suspicionFlags: ['Discrepância crítica entre reproduções (1,2M) e curtidas (taxa 0,07%)'],
-    },
-  ];
+  // Entrada manual explícita sem métricas fabricadas
+  const now = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  const targetUser = parsed.username || 'criador_tiktok';
+  const cleanText = manualTranscript!.trim();
 
   return {
-    source: manualTranscript ? 'manual_input' : 'sandbox_dataset',
+    mode: parsed.mode,
+    source: 'manual_input',
     isLiveApi: false,
-    statusMessage: manualTranscript
-      ? 'Dados informados manualmente pelo usuário para checagem com evidências.'
-      : 'Modo seguro/didático com amostragem representativa (contas não conectadas no PostZen).',
+    statusMessage:
+      'Fluxo de entrada manual: checagem factual executada diretamente sobre o texto informado sem coleta externa de métricas.',
     retrievedAt: now,
-    profile,
-    posts,
+    profile: {
+      username: targetUser,
+      fullName: `@${targetUser}`,
+      avatarUrl: '',
+      isVerified: false,
+      followersCount: 0,
+      followersCountAvailable: false,
+      followingCount: 0,
+      likesReceivedCount: 0,
+      videosCount: 1,
+      biography: 'Investigação baseada em legenda/transcrição submetida manualmente.',
+      category: 'Entrada Manual',
+      profileUrl: `https://www.tiktok.com/@${targetUser}`,
+    },
+    posts: [
+      {
+        id: parsed.videoId || `manual_${Date.now()}`,
+        videoId: parsed.videoId,
+        type: 'video',
+        caption: cleanText.slice(0, 280),
+        transcript: cleanText,
+        soundTitle: '',
+        timestamp: new Date().toISOString(),
+        formattedDate: new Date().toLocaleDateString('pt-BR'),
+        viewsCount: null,
+        likesCount: null,
+        commentsCount: null,
+        sharesCount: null,
+        savesCount: null,
+        url: parsed.canonicalUrl,
+        thumbnailUrl: '',
+        isOutlier: false,
+        anomalyScore: 0,
+        suspicionFlags: ['Conteúdo submetido manualmente; métricas de plataforma não coletadas'],
+      },
+    ],
+    comments: [],
+    missingFields: ['followersCount', 'viewsCount', 'likesCount', 'commentsCount', 'sharesCount'],
     apiDetails: {
-      provider: 'PostZen (exclusivo) + Entrada Manual',
-      endpointUsed: 'Local Fallback & Input Validation',
+      provider: 'Entrada Manual (sem coleta Apify)',
     },
   };
 }
-

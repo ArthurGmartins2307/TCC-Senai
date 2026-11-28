@@ -1,8 +1,5 @@
 /**
  * Fato ou Farsa - Seção A: Visão Geral do Perfil / Vídeo do TikTok
- * - Nome de usuário e URL do TikTok
- * - Status da auditoria e métricas de amostragem
- * - Fonte dos dados e horário da consulta
  */
 
 import React from 'react';
@@ -14,6 +11,7 @@ import {
   Download,
   ShieldAlert,
   Video,
+  User,
 } from 'lucide-react';
 import { TikTokProfile } from '../../types';
 
@@ -21,6 +19,8 @@ interface ProfileOverviewCardProps {
   profile: TikTokProfile;
   totalPosts: number;
   isDemo: boolean;
+  dataSource?: 'apify_api' | 'sandbox_dataset' | 'manual_input';
+  statusMessage?: string;
   selectedDemoId: string;
   onSelectDemo: (demoId: string) => void;
   onNewAnalysis: () => void;
@@ -33,6 +33,8 @@ export const ProfileOverviewCard: React.FC<ProfileOverviewCardProps> = ({
   profile,
   totalPosts,
   isDemo,
+  dataSource,
+  statusMessage,
   selectedDemoId,
   onSelectDemo,
   onNewAnalysis,
@@ -40,15 +42,22 @@ export const ProfileOverviewCard: React.FC<ProfileOverviewCardProps> = ({
   onOpenReporting,
   investigatedAt,
 }) => {
+  const sourceLabel =
+    dataSource === 'apify_api'
+      ? 'Apify API (Coleta Pública Sob Demanda)'
+      : dataSource === 'manual_input'
+        ? 'Entrada Manual Informada'
+        : 'Cenário de Demonstração Didática';
+
   return (
     <div className="space-y-3">
       {/* Aviso de Modo Demonstração quando aplicável */}
       {isDemo && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-900 dark:text-amber-200">
           <div className="flex items-center gap-2">
-            <span className="font-semibold">Modo de demonstração — dados do TikTok</span>
+            <span className="font-semibold">Modo de demonstração — dados simulados do TikTok</span>
             <span className="text-amber-700 dark:text-amber-400">
-              (Cenários didáticos para demonstrar critérios estatísticos e verificação de alegações)
+              (Cenário ilustrativo separado das coletas reais via Apify)
             </span>
           </div>
 
@@ -75,11 +84,17 @@ export const ProfileOverviewCard: React.FC<ProfileOverviewCardProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           {/* Foto e Metadados do Perfil */}
           <div className="flex items-start gap-4">
-            <img
-              src={profile.avatarUrl}
-              alt={profile.fullName}
-              className="h-16 w-16 sm:h-18 sm:w-18 rounded-2xl object-cover border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shrink-0"
-            />
+            {profile.avatarUrl ? (
+              <img
+                src={profile.avatarUrl}
+                alt={profile.fullName}
+                className="h-16 w-16 sm:h-18 sm:w-18 rounded-2xl object-cover border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shrink-0"
+              />
+            ) : (
+              <div className="h-16 w-16 sm:h-18 sm:w-18 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 shrink-0">
+                <User className="h-7 w-7" />
+              </div>
+            )}
 
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -100,7 +115,6 @@ export const ProfileOverviewCard: React.FC<ProfileOverviewCardProps> = ({
                 </span>
               </div>
 
-              {/* Nome de usuário e Link Direto no TikTok */}
               <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
                 <span className="font-mono font-medium text-[#003876] dark:text-blue-400">
                   @{profile.username}
@@ -117,40 +131,37 @@ export const ProfileOverviewCard: React.FC<ProfileOverviewCardProps> = ({
                 </a>
               </div>
 
-              {/* Bio compacta */}
               <p className="text-xs text-slate-600 dark:text-slate-300 pt-0.5 max-w-2xl leading-relaxed">
-                {profile.biography}
+                {profile.biography || statusMessage || 'Perfil investigado na plataforma Fato ou Farsa.'}
               </p>
 
-              {/* Informações Técnicas de Auditoria */}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono">
-                <span className="flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                  Status: <strong>Auditoria Concluída</strong>
+              <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1.5 pt-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <Video className="h-3 w-3 shrink-0" />
+                  <span>
+                    Amostragem: <strong className="tabular-nums">{totalPosts}</strong> vídeo(s) analisado(s)
+                  </span>
                 </span>
-                <span>•</span>
-                <span className="flex items-center gap-1">
-                  <Video className="h-3 w-3" />
-                  Amostragem: <strong>{totalPosts} vídeos do TikTok analisados</strong>
-                </span>
-                <span>•</span>
-                <span>
+                <span className="hidden sm:inline" aria-hidden="true">•</span>
+                <span className="tabular-nums whitespace-nowrap">
                   Consulta: <strong>{investigatedAt}</strong>
                 </span>
-                <span>•</span>
-                <span className="flex items-center gap-1">
-                  <Database className="h-3 w-3" />
-                  Fonte: <strong>Métricas Públicas & Base Forense</strong>
+                <span className="hidden sm:inline" aria-hidden="true">•</span>
+                <span className="inline-flex items-center gap-1">
+                  <Database className="h-3 w-3 shrink-0" />
+                  <span>
+                    Fonte: <strong>{sourceLabel}</strong>
+                  </span>
                 </span>
               </div>
             </div>
           </div>
 
           {/* Botões de Ação Responsivos */}
-          <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2 shrink-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-150 dark:border-slate-800 w-full lg:w-auto">
+          <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2 shrink-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-200 dark:border-slate-800 w-full lg:w-auto">
             <button
               onClick={onNewAnalysis}
-              className="w-full sm:w-auto lg:w-full flex items-center justify-center gap-1.5 rounded-xl bg-[#003876] dark:bg-blue-600 hover:bg-[#002D62] dark:hover:bg-blue-500 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors cursor-pointer min-h-[42px] sm:min-h-0"
+              className="w-full sm:w-auto lg:w-full flex items-center justify-center gap-1.5 rounded-xl bg-[#003876] dark:bg-blue-600 hover:bg-[#002D62] dark:hover:bg-blue-500 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors cursor-pointer min-h-[42px] sm:min-h-0 whitespace-nowrap"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Analisar outro TikTok</span>
@@ -159,7 +170,7 @@ export const ProfileOverviewCard: React.FC<ProfileOverviewCardProps> = ({
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
               <button
                 onClick={onExport}
-                className="w-full sm:w-auto flex items-center justify-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800/80 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors shadow-xs cursor-pointer min-h-[40px] sm:min-h-0"
+                className="w-full sm:w-auto flex items-center justify-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800/80 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors shadow-xs cursor-pointer min-h-[40px] sm:min-h-0 whitespace-nowrap"
                 title="Exportar Laudo Pericial Forense formatado em PDF para arquivamento"
               >
                 <Download className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -168,7 +179,7 @@ export const ProfileOverviewCard: React.FC<ProfileOverviewCardProps> = ({
 
               <button
                 onClick={onOpenReporting}
-                className="w-full sm:w-auto flex items-center justify-center gap-1.5 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-colors min-h-[40px] sm:min-h-0"
+                className="w-full sm:w-auto flex items-center justify-center gap-1.5 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-colors min-h-[40px] sm:min-h-0 whitespace-nowrap cursor-pointer"
               >
                 <ShieldAlert className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
                 <span>Como denunciar no TikTok</span>

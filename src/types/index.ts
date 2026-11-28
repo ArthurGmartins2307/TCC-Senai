@@ -48,14 +48,17 @@ export interface ThemeConfig {
   visualDensity: 'compact' | 'comfortable' | 'spacious';
 }
 
+export type InvestigationMode = 'profile' | 'video';
+
 export interface TikTokProfile {
   username: string;
   fullName: string;
   avatarUrl: string;
   isVerified: boolean;
   followersCount: number;
+  followersCountAvailable?: boolean;
   followingCount: number;
-  likesReceivedCount?: number; // Total de curtidas recebidas no perfil
+  likesReceivedCount?: number;
   videosCount: number;
   biography: string;
   category: string;
@@ -63,7 +66,6 @@ export interface TikTokProfile {
   joinedDate?: string;
 }
 
-// Compatibilidade de tipo
 export type InstagramProfile = TikTokProfile;
 
 export type VideoFormat = 'video' | 'photo_carousel' | 'livestream_clip';
@@ -74,26 +76,26 @@ export interface TikTokVideo {
   videoId?: string;
   shortcode?: string;
   type: VideoFormat;
-  caption: string; // Legenda do TikTok
-  transcript?: string; // Transcrição de áudio / narração
-  soundTitle?: string; // Título do som / áudio original ou comercial
+  caption: string;
+  transcript?: string;
+  soundTitle?: string;
+  hashtags?: string[];
   timestamp: string;
   formattedDate: string;
-  viewsCount: number | null; // Reproduções / Plays
-  likesCount: number | null; // Curtidas / Diggs
-  commentsCount: number | null; // Comentários
-  sharesCount: number | null; // Compartilhamentos
-  savesCount?: number | null; // Salvamentos / Favoritos
-  durationSeconds?: number | null; // Duração do vídeo
+  viewsCount: number | null;
+  likesCount: number | null;
+  commentsCount: number | null;
+  sharesCount: number | null;
+  savesCount?: number | null;
+  durationSeconds?: number | null;
   url: string;
   thumbnailUrl: string;
   isOutlier: boolean;
-  anomalyScore: number; // 0 a 100
+  anomalyScore: number;
   suspicionFlags: string[];
   evidenceNotes?: string;
 }
 
-// Compatibilidade de tipo
 export type InstagramPost = TikTokVideo;
 
 export interface StatisticalSummary {
@@ -110,12 +112,12 @@ export interface StatisticalSummary {
   maxLikes: number | null;
   avgComments: number | null;
   medianComments: number | null;
-  likesToViewsRatio: number | null; // Porcentagem de curtidas por visualização
+  likesToViewsRatio: number | null;
   commentsToLikesRatio: number | null;
   engagementRate: number | null;
   outlierCount: number;
   outlierRatio: number;
-  suspiciousEngagementScore: number; // 0 a 100
+  suspiciousEngagementScore: number;
   distributionInsight: string;
   sampleSizeWarning: string | null;
 }
@@ -134,6 +136,11 @@ export interface AIAspectEvaluation {
 }
 
 export interface AIAnalysisResult {
+  aiAvailable?: boolean;
+  status?: 'completed' | 'unavailable';
+  errorCode?: string;
+  errorMessage?: string;
+  retryAfterSeconds?: number;
   classification: AIClassification;
   confidenceScore: number;
   confidenceLevel: 'Baixa' | 'Média' | 'Alta';
@@ -156,10 +163,11 @@ export interface InvestigationReport {
   statistics: StatisticalSummary;
   aiAnalysis: AIAnalysisResult;
   isDemo: boolean;
-  dataSource?: 'postzen_api' | 'sandbox_dataset' | 'manual_input';
+  dataSource?: 'apify_api' | 'sandbox_dataset' | 'manual_input';
   statusMessage?: string;
   submittedUrl?: string;
   submittedTranscript?: string;
+  investigationMode?: InvestigationMode;
 }
 
 export interface VerifiedSource {
@@ -189,227 +197,52 @@ export interface ClaimVerificationItem {
 }
 
 export interface FactCheckResult {
+  aiAvailable?: boolean;
+  status?: 'completed' | 'unavailable';
+  errorCode?: string;
+  errorMessage?: string;
+  retryAfterSeconds?: number;
   textAnalyzed: string;
   topic: string;
   claims: ClaimVerificationItem[];
-  overallRiskLevel: 'baixo' | 'moderado' | 'alto' | 'critico';
+  overallRiskLevel: 'baixo' | 'moderado' | 'alto' | 'critico' | 'indisponivel';
   engineUsed: string;
   investigatedAt: string;
 }
 
-export interface PostZenStatus {
+export interface ApifyStatus {
   configured: boolean;
-  provider: string;
+  tokenConfigured: boolean;
+  provider: 'Apify';
+  exclusiveProvider: boolean;
   baseUrl: string;
-  apiPrefix: string;
-  sdkAvailable: boolean;
-  readOnly: boolean;
+  apiVersion: string;
   timeoutSeconds: number;
+  maxRunWaitSeconds: number;
   cacheTtlSeconds: number;
-  dashboardUrl: string;
+  defaultProfileLimit: number;
+  maxProfileLimit: number;
+  readyForProfiles: boolean;
+  readyForVideos: boolean;
+  consoleUrl: string;
+  docsUrl: string;
   message: string;
-  oauthConnectEndpoint?: string;
   supportedCapabilities: string[];
 }
 
-export interface PostZenProfile {
-  id: string;
-  name: string;
-  description: string;
-  isDefault: boolean;
-  createdAt: string | null;
-}
-
-export interface PostZenProfilesResponse {
-  configured: boolean;
-  readOnly: boolean;
-  profilesCount: number;
-  profiles: PostZenProfile[];
-  defaultProfileId: string | null;
-  synchronizedAt: string;
-  cached: boolean;
-  dashboardUrl: string;
-}
-
-export interface PostZenConnectUrlResponse {
-  configured: boolean;
-  provider: string;
-  platform: 'tiktok';
-  authUrl: string;
-  state: string;
-  expiresInSeconds: number;
-  profileId: string | null;
-  accountId: string | null;
-  redirectUrl: string | null;
-  usage?: {
-    accountsConnected?: number;
-    accountsIncluded?: number;
-    planId?: string;
-    upgradeUrl?: string;
-  } | null;
-  synchronizedAt: string;
-  dashboardUrl: string;
-}
-
-export interface PostZenOAuthCallbackBanner {
-  status: 'success' | 'error';
-  errorCode?: string;
-  message?: string;
-  username?: string;
-  accountsCount?: number;
-}
-
-export interface PostZenAccountCapabilities {
-  basicMetrics: boolean;
-  businessMetrics: boolean;
-  accountInsights: boolean;
-  comments: boolean;
-  followerStats: boolean;
-  readOnly: boolean;
-}
-
-export interface PostZenAccount {
-  id: string;
-  platform: 'tiktok';
-  username: string;
-  displayName: string;
-  profilePicture: string;
-  connectionType: 'tiktok_business' | 'earlier_connection';
-  connectionLabel: string;
-  tokenStatus: 'active' | 'expired' | 'revoked';
-  isActive: boolean;
-  reconnectionRequired: boolean;
-  capabilities: PostZenAccountCapabilities;
-  availablePermissions: string[];
-  guidance: string;
-}
-
-export interface PostZenAccountsResponse {
-  configured: boolean;
-  readOnly: boolean;
-  platform: string;
-  totalAccounts: number;
-  tiktokAccountsCount: number;
-  accounts: PostZenAccount[];
-  hasConnectedTikTok: boolean;
-  synchronizedAt: string;
-  cached: boolean;
-  dashboardUrl: string;
-  guidance: string;
-}
-
-export interface PostZenPostMetrics {
-  views: number | null;
-  likes: number | null;
-  comments: number | null;
-  shares: number | null;
-  engagementRate: number | null;
-  reach: number | null;
-  saves: number | null;
-  avgWatchTimeMs: number | null;
-  totalWatchTimeMs: number | null;
-  completionRate: number | null;
-  newFollowers: number | null;
-}
-
-export interface PostZenPostAnalyticsItem {
-  postId: string;
-  accountId: string;
-  platform: 'tiktok';
-  title: string;
-  publishedAt: string | null;
-  permalink: string | null;
-  metrics: PostZenPostMetrics;
-  insights: Record<string, any> | null;
-}
-
-export interface PostZenAccountInsightsSummary {
-  supported: boolean;
-  reasonCode: string | null;
-  message: string;
-  availability: Record<string, any> | null;
-  followerThresholdNotice?: string | null;
-  insights: Record<string, any> | null;
-  synchronizedAt?: string;
-  cached?: boolean;
-}
-
-export interface PostZenAnalyticsResponse {
-  configured: boolean;
-  readOnly: boolean;
-  hasConnectedAccount: boolean;
-  account: PostZenAccount | null;
-  overview: Record<string, any> | null;
-  posts: PostZenPostAnalyticsItem[];
-  pagination: {
-    page: number;
-    limit: number;
-    total: number;
-    hasMore: boolean;
-  };
-  accountInsights: PostZenAccountInsightsSummary | null;
-  synchronizedAt: string;
-  cached: boolean;
-  dashboardUrl: string;
-  message: string;
-  platformNotes: string[];
-}
-
-export interface PostZenFollowerPoint {
-  date: string | null;
-  followersCount: number | null;
-  netChange: number | null;
-}
-
-export interface PostZenFollowerStatsResponse {
-  configured: boolean;
-  readOnly: boolean;
-  hasConnectedAccount: boolean;
-  account: PostZenAccount | null;
-  supported: boolean;
-  reasonCode?: string;
-  stats: PostZenFollowerPoint[];
-  summary: {
-    currentFollowers: number | null;
-    netChange: number | null;
-    growthRate: number | null;
-  } | null;
-  synchronizedAt: string;
-  cached: boolean;
-  dashboardUrl: string;
-  message: string;
-  platformNotes: string[];
-}
-
-export interface PostZenCommentItem {
-  id: string;
-  postId: string;
-  authorName: string;
-  authorHandle: string;
-  text: string;
-  createdAt: string | null;
-  likesCount: number | null;
-  repliesCount: number | null;
-}
-
-export interface PostZenCommentsResponse {
-  configured: boolean;
-  readOnly: boolean;
-  hasConnectedAccount: boolean;
-  supported: boolean;
-  account: PostZenAccount | null;
-  comments: PostZenCommentItem[];
-  pagination: {
-    page: number;
-    limit: number;
-    total: number;
-    hasMore: boolean;
-    nextCursor: string | null;
-  };
-  synchronizedAt: string;
-  cached: boolean;
-  dashboardUrl: string;
-  message: string;
+export interface InvestigationProgressState {
+  stage:
+    | 'validating_input'
+    | 'starting_apify'
+    | 'collecting_data'
+    | 'normalizing_data'
+    | 'extracting_claims'
+    | 'searching_evidence'
+    | 'preparing_report';
+  stageLabel: string;
+  stepIndex: number;
+  totalSteps: number;
+  runId?: string;
 }
 
 export interface SystemStatus {
@@ -427,9 +260,11 @@ export interface SystemStatus {
     configured: boolean;
     provider: string;
     exclusiveProvider: boolean;
-    mode: 'postzen_api' | 'sandbox_curated';
+    mode: 'apify_api' | 'awaiting_apify_configuration';
     apiVersion: string;
-    oauthConnectEndpoint?: string;
+    investigationEndpoint?: string;
+    statusEndpoint?: string;
+    dynamicProfilesAndVideos?: boolean;
   };
   factCheckEngine: {
     status: string;
@@ -437,5 +272,5 @@ export interface SystemStatus {
     regulatoryAgencies: string[];
     factCheckingPartners: string[];
   };
-  postzen?: PostZenStatus;
+  apify?: ApifyStatus;
 }

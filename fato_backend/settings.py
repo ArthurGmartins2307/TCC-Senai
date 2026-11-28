@@ -137,12 +137,17 @@ CORS_ALLOW_HEADERS = [
 
 # Configurações Específicas do Projeto Fato ou Farsa
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
-GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash')
+GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-4-hydrogen')
 
-# Provedor Exclusivo para Contas Autorizadas TikTok: PostZen
-POSTZEN_API_KEY = (os.environ.get('POSTZEN_API_KEY') or '').strip()
-POSTZEN_BASE_URL = (os.environ.get('POSTZEN_BASE_URL') or '').strip().rstrip('/') or 'https://api.postzen.dev'
-POSTZEN_TIMEOUT_SECONDS = float(os.environ.get('POSTZEN_TIMEOUT_SECONDS', '10'))
-POSTZEN_CACHE_TTL_SECONDS = int(os.environ.get('POSTZEN_CACHE_TTL_SECONDS', '120'))
-POSTZEN_MAX_RETRIES = int(os.environ.get('POSTZEN_MAX_RETRIES', '2'))
+# Provedor Exclusivo para Coleta Pública Dinâmica no TikTok: Apify (API v2)
+# Somente APIFY_API_TOKEN é exigido; o scraper oficial é configurado internamente.
+APIFY_API_TOKEN = (os.environ.get('APIFY_API_TOKEN') or '').strip()
+APIFY_TIMEOUT_SECONDS = float(os.environ.get('APIFY_TIMEOUT_SECONDS', '15'))
+APIFY_MAX_RUN_WAIT_SECONDS = float(os.environ.get('APIFY_MAX_RUN_WAIT_SECONDS', '90'))
+APIFY_DEFAULT_PROFILE_LIMIT = int(os.environ.get('APIFY_DEFAULT_PROFILE_LIMIT', '10'))
+APIFY_MAX_PROFILE_LIMIT = int(os.environ.get('APIFY_MAX_PROFILE_LIMIT', '30'))
+APIFY_CACHE_TTL_SECONDS = int(os.environ.get('APIFY_CACHE_TTL_SECONDS', '120'))
+APIFY_MAX_RETRIES = int(os.environ.get('APIFY_MAX_RETRIES', '2'))
+
+
 

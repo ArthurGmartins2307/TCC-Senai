@@ -1,31 +1,74 @@
 /**
  * Fato ou Farsa - Manipulador de Análise Forense com Google Gemini (Server-side)
- * Plataforma TikTok - Utiliza o SDK moderno @google/genai com o modelo gemini-3.8-flash
+ * Plataforma TikTok - Utiliza @google/genai com o modelo gemini-4-hydrogen,
+ * backoff exponencial para erros transitórios e transparência total em falhas de cota/serviço.
  */
 
-import { GoogleGenAI, Type } from '@google/genai';
+import { ThinkingLevel, Type } from '@google/genai';
+import {
+  GEMINI_ACTIVE_MODEL,
+  ParsedGeminiError,
+  callGeminiWithRetry,
+  createGeminiClient,
+  parseGeminiApiError,
+} from './geminiClient.ts';
 
-export async function handleAiAnalysis(payload: {
-  profile: any;
-  posts: any[];
-  statistics: any;
-}) {
-  const apiKey = process.env.GEMINI_API_KEY;
+function buildUnavailableAnalysis(parsedErr: ParsedGeminiError) {
+  return {
+    aiAvailable: false,
+    status: 'unavailable' as const,
+    errorCode: parsedErr.errorCode,
+    httpStatus: parsedErr.httpStatus,
+    errorMessage: parsedErr.userMessage,
+    retryAfterSeconds: parsedErr.retryAfterSeconds,
+    quotaDetails: parsedErr.quotaSummary,
+    classification: 'Dados insuficientes para concluir' as const,
+    confidenceScore: 0,
+    confidenceLevel: 'Baixa' as const,
+    evidenceSummary: `A verificação por Inteligência Artificial (Gemini) não pôde ser concluída: ${parsedErr.userMessage}`,
+    supportingObservations: [],
+    alternativeExplanations: [],
+    limitations: [
+      parsedErr.userMessage,
+      'Nenhuma classificação automática por IA foi gerada para este relatório.',
+    ],
+    recommendedNextSteps: [
+      'Os dados públicos e métricas coletados via Apify permanecem íntegros e disponíveis neste painel.',
+      'Clique em "Tentar novamente com IA" em alguns instantes ou verifique os limites da chave GEMINI_API_KEY.',
+    ],
+    analyzedAspects: [],
+    investigatedAt: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
+    modelUsed: 'Gemini Indisponível',
+    requiresOfficialReport: false,
+  };
+}
 
-  if (!apiKey) {
-    console.warn('GEMINI_API_KEY não configurada no ambiente. Usando análise forense determinística interna.');
-    return getFallbackDeterministicAnalysis(payload);
+export async function handleAiAnalysis(
+  payload: {
+    profile: any;
+    posts: any[];
+    statistics: any;
+  },
+  options?: {
+    apiKey?: string;
+    generateFn?: (req: any) => Promise<{ text?: string }>;
+    sleepFn?: (ms: number) => Promise<void>;
+  }
+) {
+  const apiKey = options?.apiKey ?? process.env.GEMINI_API_KEY;
+
+  if (!apiKey && !options?.generateFn) {
+    return buildUnavailableAnalysis({
+      errorCode: 'missing_api_key',
+      httpStatus: 503,
+      retryable: false,
+      userMessage: 'Chave GEMINI_API_KEY não configurada no ambiente do servidor.',
+      rawMessage: 'missing_api_key',
+    });
   }
 
   try {
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
+    const ai = options?.generateFn ? null : createGeminiClient(apiKey!);
 
     const systemInstruction = `
 Você é o motor forense de Inteligência Artificial do Fato ou Farsa, uma plataforma de verificação de conteúdos e vídeos do TikTok.
@@ -46,6 +89,7 @@ DIRETRIZES CRÍTICAS:
    - "Dados insuficientes para concluir"
 `;
 
+    const posts = Array.isArray(payload.posts) ? payload.posts : [];
     const userPrompt = `
 Investigue este criador e vídeos do TikTok:
 Perfil:
@@ -62,7 +106,7 @@ Resumo Estatístico Calculado:
 - Pontuação de Anomalia de Engajamento: ${payload.statistics?.suspiciousEngagementScore}/100
 
 Amostra de Vídeos do TikTok:
-${payload.posts
+${posts
   .slice(0, 8)
   .map(
     (p, i) =>
@@ -76,173 +120,129 @@ ${p.soundTitle ? `Som: "${p.soundTitle}"` : ''}`
 Avalie com rigor forense e retorne o JSON estruturado.
 `;
 
-    const withTimeout = <T>(p: Promise<T>, ms: number = 6000): Promise<T> =>
-      Promise.race([
-        p,
-        new Promise<T>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), ms)),
-      ]);
-
-    const response = await withTimeout(
-      ai.models.generateContent({
-        model: 'gemini-3.8-flash',
-        contents: userPrompt,
-        config: {
-          systemInstruction,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              classification: {
-                type: Type.STRING,
-                description:
-                  'Uma das 5 classificações exatas em português brasileiro permitidas.',
-              },
-              confidenceScore: {
-                type: Type.NUMBER,
-                description: 'Pontuação de 0 a 100 indicando o grau de evidência disponível.',
-              },
-              confidenceLevel: {
-                type: Type.STRING,
-                description: 'Baixa, Média ou Alta',
-              },
-              evidenceSummary: {
-                type: Type.STRING,
-                description: 'Síntese forense concisa em português do Brasil.',
-              },
-              supportingObservations: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: 'Principais evidências e fatos verificáveis observados.',
-              },
-              alternativeExplanations: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: 'Hipóteses benignas que justificam o padrão observado.',
-              },
-              limitations: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: 'O que não pôde ser verificado ou dados indisponíveis.',
-              },
-              recommendedNextSteps: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: 'Ações recomendadas para o cidadão ou analista.',
-              },
-              analyzedAspects: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    aspect: { type: Type.STRING },
-                    evaluation: { type: Type.STRING },
-                    status: { type: Type.STRING, description: 'normal, alerta ou critico' },
-                  },
-                  required: ['aspect', 'evaluation', 'status'],
+    const requestPayload = {
+      model: GEMINI_ACTIVE_MODEL,
+      contents: userPrompt,
+      config: {
+        systemInstruction,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            classification: {
+              type: Type.STRING,
+              description: 'Uma das 5 classificações exatas em português brasileiro permitidas.',
+            },
+            confidenceScore: {
+              type: Type.NUMBER,
+              description: 'Pontuação de 0 a 100 indicando o grau de evidência disponível.',
+            },
+            confidenceLevel: {
+              type: Type.STRING,
+              description: 'Baixa, Média ou Alta',
+            },
+            evidenceSummary: {
+              type: Type.STRING,
+              description: 'Síntese forense concisa em português do Brasil.',
+            },
+            supportingObservations: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: 'Principais evidências e fatos verificáveis observados.',
+            },
+            alternativeExplanations: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: 'Hipóteses benignas que justificam o padrão observado.',
+            },
+            limitations: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: 'O que não pôde ser verificado ou dados indisponíveis.',
+            },
+            recommendedNextSteps: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: 'Ações recomendadas para o cidadão ou analista.',
+            },
+            analyzedAspects: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  aspect: { type: Type.STRING },
+                  evaluation: { type: Type.STRING },
+                  status: { type: Type.STRING, description: 'normal, alerta ou critico' },
                 },
-              },
-              requiresOfficialReport: {
-                type: Type.BOOLEAN,
-                description: 'True se houver suspeita grave justificando encaminhamento para denúncia.',
+                required: ['aspect', 'evaluation', 'status'],
               },
             },
-            required: [
-              'classification',
-              'confidenceScore',
-              'confidenceLevel',
-              'evidenceSummary',
-              'supportingObservations',
-              'alternativeExplanations',
-              'limitations',
-              'recommendedNextSteps',
-              'analyzedAspects',
-              'requiresOfficialReport',
-            ],
+            requiresOfficialReport: {
+              type: Type.BOOLEAN,
+              description: 'True se houver suspeita grave justificando encaminhamento para denúncia.',
+            },
           },
+          required: [
+            'classification',
+            'confidenceScore',
+            'confidenceLevel',
+            'evidenceSummary',
+            'supportingObservations',
+            'alternativeExplanations',
+            'limitations',
+            'recommendedNextSteps',
+            'analyzedAspects',
+            'requiresOfficialReport',
+          ],
         },
-      }),
-      6000
+      },
+    };
+
+    const response = await callGeminiWithRetry(
+      () =>
+        options?.generateFn
+          ? options.generateFn(requestPayload)
+          : ai!.models.generateContent(requestPayload),
+      {
+        maxRetries: 2,
+        baseDelayMs: 1200,
+        timeoutMs: 20000,
+        sleepFn: options?.sleepFn,
+        onRetry: (attempt, delayMs, parsedErr) => {
+          console.warn(
+            `[Gemini analyzeHandler] Retry #${attempt} em ${delayMs}ms (${parsedErr.errorCode})`
+          );
+        },
+      }
     );
 
-    const parsed = JSON.parse(response.text || '{}');
+    const cleanJsonText = String(response?.text || '')
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '');
+
+    if (!cleanJsonText) {
+      return buildUnavailableAnalysis({
+        errorCode: 'gemini_unavailable',
+        httpStatus: 502,
+        retryable: false,
+        userMessage: 'O modelo Gemini retornou uma resposta vazia e não concluiu a avaliação.',
+        rawMessage: 'empty_response',
+      });
+    }
+
+    const parsed = JSON.parse(cleanJsonText);
     return {
       ...parsed,
+      aiAvailable: true,
+      status: 'completed' as const,
       investigatedAt: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
-      modelUsed: 'gemini-3.8-flash (TikTok Verification Engine)',
+      modelUsed: `${GEMINI_ACTIVE_MODEL} (TikTok Verification Engine)`,
     };
   } catch (err: any) {
-    const isQuota = err?.message?.includes('429') || err?.message?.includes('quota');
-    const note = isQuota
-      ? 'Cota temporária de requisições excedida. Base Forense Local ativada.'
-      : 'Avaliação processada via Base Forense Determinística.';
-    return getFallbackDeterministicAnalysis(payload, note);
+    const parsedErr: ParsedGeminiError = err?.parsedGeminiError || parseGeminiApiError(err);
+    console.warn('[Gemini analyzeHandler] unavailable:', parsedErr.errorCode, parsedErr.rawMessage.slice(0, 240));
+    return buildUnavailableAnalysis(parsedErr);
   }
-}
-
-/**
- * Análise determinística de segurança quando o Gemini estiver offline ou com quota 429
- */
-function getFallbackDeterministicAnalysis(payload: any, errorDetail?: string) {
-  const stats = payload.statistics || {};
-  const posts = payload.posts || [];
-  const outlierCount = stats.outlierCount || 0;
-  const suspiciousScore = stats.suspiciousEngagementScore || 0;
-
-  let classification: any = 'Sem indícios relevantes identificados';
-  let level: 'Baixa' | 'Média' | 'Alta' = 'Média';
-  let requiresReport = false;
-
-  if (suspiciousScore > 70) {
-    classification = 'Evidências consistentes de falsidade ou manipulação';
-    level = 'Alta';
-    requiresReport = true;
-  } else if (suspiciousScore > 45 || outlierCount > 1) {
-    classification = 'Indícios que merecem investigação';
-    level = 'Média';
-  }
-
-  return {
-    classification,
-    confidenceScore: Math.min(85, Math.max(50, suspiciousScore + 20)),
-    confidenceLevel: level,
-    evidenceSummary: `Análise determinística concluída com ${posts.length} vídeos do TikTok avaliados. ${
-      outlierCount > 0
-        ? `Identificados ${outlierCount} vídeos com desvios expressivos entre visualizações e taxa de curtidas.`
-        : 'Distribuição homogênea observada nas métricas dos vídeos auditados.'
-    }`,
-    supportingObservations: [
-      `Amostragem de ${posts.length} vídeos do TikTok com ${stats.postsWithMetricsCount || 0} métricas calculadas.`,
-      `Taxa de curtidas em relação a reproduções: ${stats.likesToViewsRatio ? stats.likesToViewsRatio.toFixed(2) + '%' : 'Indisponível'}.`,
-      outlierCount > 0
-        ? `Presença de ${outlierCount} vídeo(s) classificado(s) como outlier estatístico via IQR.`
-        : 'Ausência de anomalias estatísticas severas nas métricas públicas.',
-    ],
-    alternativeExplanations: [
-      'Picos de reproduções no TikTok podem decorrer da dinâmica natural da página "Para Você" (FYP) ou compartilhamento viral externo.',
-      'A taxa de curtidas pode variar expressivamente dependendo do nicho e do formato da narrativa.',
-    ],
-    limitations: [
-      'Análise baseada em dados públicos e metadados informados no momento da checagem.',
-      errorDetail ? `Nota técnica: Análise processada localmente (${errorDetail}).` : 'Métricas detalhadas de retenção requerem autorização expressa do titular da conta no TikTok.',
-    ],
-    recommendedNextSteps: [
-      'Avaliar fontes e referências citadas nas legendas dos vídeos marcados como alerta.',
-      'Consultar a base de órgãos reguladores (ANVISA, CVM, CFM) antes de tomar decisões.',
-    ],
-    analyzedAspects: [
-      {
-        aspect: 'Integridade Estatística',
-        evaluation: outlierCount > 0 ? 'Padrão com dispersão atípica de reproduções.' : 'Padrão estável.',
-        status: outlierCount > 1 ? 'alerta' : 'normal',
-      },
-      {
-        aspect: 'Consistência de Engajamento',
-        evaluation: `Pontuação de anomalia calculada em ${suspiciousScore}/100.`,
-        status: suspiciousScore > 50 ? 'alerta' : 'normal',
-      },
-    ],
-    investigatedAt: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
-    modelUsed: 'Fato ou Farsa Deterministic Engine (Local Fallback)',
-    requiresOfficialReport: requiresReport,
-  };
 }

@@ -1,6 +1,6 @@
 """
 Fato ou Farsa — Serviço de Análise Forense de IA (Django Service)
-Suporta Google GenAI SDK (gemini-2.5-flash / gemini-3.8-flash) e motor determinístico com 5 classificações oficiais:
+Suporta Google GenAI SDK (gemini-4-hydrogen) e motor determinístico com 5 classificações oficiais:
 - "Sem indícios relevantes identificados"
 - "Indícios que merecem investigação"
 - "Possível conteúdo enganoso"
@@ -20,7 +20,7 @@ def analyze_content_with_gemini(profile: Dict[str, Any], posts: List[Dict[str, A
     ou aciona o motor determinístico de contingência caso a chave não esteja presente.
     """
     api_key = getattr(settings, 'GEMINI_API_KEY', '')
-    gemini_model = getattr(settings, 'GEMINI_MODEL', 'gemini-2.5-flash')
+    gemini_model = getattr(settings, 'GEMINI_MODEL', 'gemini-4-hydrogen')
 
     if api_key and not api_key.startswith('SUA_CHAVE'):
         try:

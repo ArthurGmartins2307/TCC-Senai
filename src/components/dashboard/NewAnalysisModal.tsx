@@ -1,16 +1,23 @@
 /**
- * Fato ou Farsa - Modal de Entrada para Nova Análise no TikTok
- * Suporte a link de vídeo do TikTok, link de perfil, @usuário, ID de vídeo
- * e fluxo de fallback para transcrição/legenda manual.
+ * Fato ou Farsa - Modal de Entrada para Nova Análise no TikTok (Apify Dinâmico)
+ * Suporta explicitamente:
+ * - Analisar perfil (@usuario ou URL de perfil + limite de vídeos recentes)
+ * - Analisar vídeo (URL de vídeo ou link encurtado vm.tiktok.com / vt.tiktok.com)
  */
 
-import React, { useState } from 'react';
-import { X, Search, Video, AlertCircle, ArrowRight, Sparkles, FileText } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { X, Search, Video, User, AlertCircle, ArrowRight, Sparkles, CheckCircle2 } from 'lucide-react';
+import { detectTikTokInputKind } from '../../services/geminiService';
+import { InvestigationMode } from '../../types';
 
 interface NewAnalysisModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmitAnalysis: (usernameOrUrl: string, manualTranscript?: string) => void;
+  onSubmitAnalysis: (
+    usernameOrUrl: string,
+    manualTranscript?: string,
+    options?: { mode?: InvestigationMode; videoLimit?: number }
+  ) => void;
   onSelectDemoScenario: (demoId: string) => void;
 }
 
@@ -20,10 +27,17 @@ export const NewAnalysisModal: React.FC<NewAnalysisModalProps> = ({
   onSubmitAnalysis,
   onSelectDemoScenario,
 }) => {
+  const [mode, setMode] = useState<InvestigationMode>('profile');
   const [inputValue, setInputValue] = useState('');
+  const [videoLimit, setVideoLimit] = useState<number>(10);
   const [manualTranscript, setManualTranscript] = useState('');
   const [showTranscriptInput, setShowTranscriptInput] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const detected = useMemo(() => {
+    if (!inputValue.trim()) return null;
+    return detectTikTokInputKind(inputValue);
+  }, [inputValue]);
 
   if (!isOpen) return null;
 
@@ -33,11 +47,26 @@ export const NewAnalysisModal: React.FC<NewAnalysisModalProps> = ({
 
     const trimmed = inputValue.trim();
     if (!trimmed && !manualTranscript.trim()) {
-      setErrorMessage('Por favor, informe um link de vídeo do TikTok, @usuário ou insira uma transcrição.');
+      setErrorMessage('Por favor, informe um @usuário, URL de perfil, link de vídeo do TikTok ou uma transcrição.');
       return;
     }
 
-    onSubmitAnalysis(trimmed || '@video_tiktok', manualTranscript.trim() || undefined);
+    let resolvedMode = mode;
+    if (trimmed) {
+      const check = detectTikTokInputKind(trimmed);
+      if (!check.valid) {
+        setErrorMessage(check.errorMessage || 'Entrada do TikTok inválida.');
+        return;
+      }
+      if (check.detectedMode) {
+        resolvedMode = check.detectedMode;
+      }
+    }
+
+    onSubmitAnalysis(trimmed, manualTranscript.trim() || undefined, {
+      mode: resolvedMode,
+      videoLimit: resolvedMode === 'profile' ? videoLimit : 1,
+    });
     onClose();
   };
 
@@ -52,20 +81,21 @@ export const NewAnalysisModal: React.FC<NewAnalysisModalProps> = ({
         <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4 bg-slate-950/80">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-blue-500/30 bg-blue-950/50 text-blue-400">
-              <Video className="h-5 w-5" />
+              {mode === 'profile' ? <User className="h-5 w-5" /> : <Video className="h-5 w-5" />}
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-100 font-sans">
                 Analisar Conteúdo do TikTok
               </h2>
               <p className="text-xs text-slate-400">
-                Informe o link de um vídeo, @usuário ou ID para investigar métricas e alegações.
+                Coleta pública dinâmica via Apify para qualquer perfil ou vídeo.
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100 transition-colors"
+            aria-label="Fechar"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100 transition-colors cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -73,10 +103,59 @@ export const NewAnalysisModal: React.FC<NewAnalysisModalProps> = ({
 
         {/* Formulário Principal */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex p-1 rounded-xl bg-slate-950 border border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('profile');
+                  setErrorMessage(null);
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  mode === 'profile'
+                    ? 'bg-slate-800 text-blue-400 border border-slate-700'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <User className="h-3.5 w-3.5" />
+                <span>Analisar perfil</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('video');
+                  setErrorMessage(null);
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  mode === 'video'
+                    ? 'bg-slate-800 text-blue-400 border border-slate-700'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Video className="h-3.5 w-3.5" />
+                <span>Analisar vídeo</span>
+              </button>
+            </div>
+
+            {mode === 'profile' && (
+              <select
+                aria-label="Limite de vídeos recentes"
+                value={videoLimit}
+                onChange={(e) => setVideoLimit(Number(e.target.value))}
+                className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 tabular-nums focus:outline-none"
+              >
+                <option value={5}>5 vídeos</option>
+                <option value={10}>10 vídeos</option>
+                <option value={20}>20 vídeos</option>
+                <option value={30}>30 vídeos</option>
+              </select>
+            )}
+          </div>
+
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-slate-300">
-                URL do Vídeo, @usuário ou ID do TikTok
+                {mode === 'profile' ? '@usuário ou URL do Perfil' : 'URL do Vídeo ou Link Encurtado'}
               </label>
               <button
                 type="button"
@@ -96,14 +175,24 @@ export const NewAnalysisModal: React.FC<NewAnalysisModalProps> = ({
                   setInputValue(e.target.value);
                   if (errorMessage) setErrorMessage(null);
                 }}
-                placeholder="Ex: tiktok.com/@usuario/video/... ou @usuario"
+                placeholder={
+                  mode === 'profile'
+                    ? 'Ex: @usuario ou https://www.tiktok.com/@usuario'
+                    : 'Ex: https://www.tiktok.com/@usuario/video/... ou vm.tiktok.com/...'
+                }
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 pl-10 pr-4 py-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 autoFocus
               />
             </div>
+
+            {detected && detected.valid && (
+              <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 pt-1">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span>Detectado: {detected.label}</span>
+              </div>
+            )}
           </div>
 
-          {/* Fallback de Transcrição / Legenda Manual */}
           {showTranscriptInput && (
             <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
               <span className="text-[11px] font-medium text-slate-300 block">
@@ -127,20 +216,21 @@ export const NewAnalysisModal: React.FC<NewAnalysisModalProps> = ({
           )}
 
           <div className="rounded-lg border border-slate-800 bg-slate-950/40 p-3 text-[11px] text-slate-400 leading-relaxed">
-            <strong>Critério Metodológico:</strong> Devido a diretrizes oficiais de privacidade e limitações de APIs públicas de terceiros, vídeos sem autorização direta são investigados através de metadados fornecidos e checagem factual cruzada.
+            <strong>Critério Metodológico:</strong> Dados públicos são coletados sob demanda via Apify e submetidos à
+            checagem factual independente com Gemini + Google Search Grounding.
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg px-4 py-2 text-xs font-semibold text-slate-400 hover:text-slate-200"
+              className="rounded-lg px-4 py-2 text-xs font-semibold text-slate-400 hover:text-slate-200 cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 px-5 py-2 text-xs font-semibold text-white shadow-md transition-colors"
+              className="flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 px-5 py-2 text-xs font-semibold text-white shadow-md transition-colors cursor-pointer"
             >
               <span>Iniciar Análise</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -152,7 +242,7 @@ export const NewAnalysisModal: React.FC<NewAnalysisModalProps> = ({
         <div className="border-t border-slate-800 bg-slate-950/60 p-5 space-y-2.5">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-300">
             <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-            <span>Ou selecione um caso de demonstração no TikTok:</span>
+            <span>Ou carregue um caso de demonstração didática:</span>
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs">
@@ -162,7 +252,7 @@ export const NewAnalysisModal: React.FC<NewAnalysisModalProps> = ({
                 onSelectDemoScenario('saude_vital');
                 onClose();
               }}
-              className="p-2.5 text-left rounded-lg border border-slate-800 bg-slate-900/60 hover:bg-slate-800 hover:border-slate-700 transition-colors"
+              className="p-2.5 text-left rounded-lg border border-slate-800 bg-slate-900/60 hover:bg-slate-800 hover:border-slate-700 transition-colors cursor-pointer"
             >
               <span className="font-semibold text-slate-200 block truncate">Saúde Vital</span>
               <span className="text-[10px] text-slate-400 block truncate">Cura em 48h sem remédios</span>
@@ -174,7 +264,7 @@ export const NewAnalysisModal: React.FC<NewAnalysisModalProps> = ({
                 onSelectDemoScenario('tech_investimentos');
                 onClose();
               }}
-              className="p-2.5 text-left rounded-lg border border-slate-800 bg-slate-900/60 hover:bg-slate-800 hover:border-slate-700 transition-colors"
+              className="p-2.5 text-left rounded-lg border border-slate-800 bg-slate-900/60 hover:bg-slate-800 hover:border-slate-700 transition-colors cursor-pointer"
             >
               <span className="font-semibold text-slate-200 block truncate">Tech Investimentos</span>
               <span className="text-[10px] text-slate-400 block truncate">Robô de Pix diário</span>
@@ -186,7 +276,7 @@ export const NewAnalysisModal: React.FC<NewAnalysisModalProps> = ({
                 onSelectDemoScenario('dra_mariana');
                 onClose();
               }}
-              className="p-2.5 text-left rounded-lg border border-slate-800 bg-slate-900/60 hover:bg-slate-800 hover:border-slate-700 transition-colors"
+              className="p-2.5 text-left rounded-lg border border-slate-800 bg-slate-900/60 hover:bg-slate-800 hover:border-slate-700 transition-colors cursor-pointer"
             >
               <span className="font-semibold text-slate-200 block truncate">Dra. Mariana</span>
               <span className="text-[10px] text-slate-400 block truncate">Nutrição científica / USP</span>
@@ -198,7 +288,7 @@ export const NewAnalysisModal: React.FC<NewAnalysisModalProps> = ({
                 onSelectDemoScenario('noticias_urgente');
                 onClose();
               }}
-              className="p-2.5 text-left rounded-lg border border-slate-800 bg-slate-900/60 hover:bg-slate-800 hover:border-slate-700 transition-colors"
+              className="p-2.5 text-left rounded-lg border border-slate-800 bg-slate-900/60 hover:bg-slate-800 hover:border-slate-700 transition-colors cursor-pointer"
             >
               <span className="font-semibold text-slate-200 block truncate">Plantão Brasil</span>
               <span className="text-[10px] text-slate-400 block truncate">Cortes sensacionalistas</span>

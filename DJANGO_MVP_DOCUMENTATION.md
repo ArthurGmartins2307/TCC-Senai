@@ -6,18 +6,18 @@ Este documento descreve integralmente a arquitetura, modelos, endpoints, regras 
 
 ## 1. Visão Geral da Arquitetura
 
-O backend em Django foi desenvolvido para atender às exigências metodológicas de pesquisa acadêmica e Trabalho de Conclusão de Curso (TCC). Ele provê persistência relacional com Django ORM, endpoints RESTful padronizados, separação de camadas de serviço (business logic), conformidade com os termos de serviço oficiais do TikTok e integração com Inteligência Artificial forense.
+O backend em Django foi desenvolvido para atender às exigências metodológicas de pesquisa acadêmica e Trabalho de Conclusão de Curso (TCC). Ele provê persistência relacional com Django ORM, endpoints RESTful padronizados, separação de camadas de serviço (business logic), coleta dinâmica sob demanda via **Apify (API v2)** e integração com Inteligência Artificial forense.
 
 ```
 / (Workspace Root)
 │
 ├── manage.py                          # Utilitário central de comandos administrativos do Django
-├── requirements.txt                   # Dependências Python (Django 5, DRF, google-genai, etc.)
+├── requirements.txt                   # Dependências Python (Django 5, DRF, requests, google-genai)
 ├── db.sqlite3                         # Banco de dados relacional SQLite do Django ORM
 │
 ├── fato_backend/                      # Configurações do Projeto Central Django
 │   ├── __init__.py
-│   ├── settings.py                    # Configuração de apps, CORS, DRF, banco e credenciais
+│   ├── settings.py                    # Configuração de apps, CORS, DRF, banco, Gemini e Apify
 │   ├── urls.py                        # Roteamento raiz (/healthz, /admin/, /api/)
 │   ├── wsgi.py                        # Ponto de entrada WSGI para servidores de produção
 │   └── asgi.py                        # Ponto de entrada ASGI
@@ -27,16 +27,17 @@ O backend em Django foi desenvolvido para atender às exigências metodológicas
     ├── apps.py                        # Registro do app VerificationConfig
     ├── models.py                      # Modelos relacionais (Profile, Video, Report, Claim, Source)
     ├── serializers.py                 # Serializadores DRF bidirecionais
-    ├── urls.py                        # Roteador de endpoints REST (/api/status, /api/analyze, etc.)
+    ├── urls.py                        # Roteador de endpoints REST (/api/status, /api/tiktok/investigations/, etc.)
     ├── views.py                       # Controllers/Views baseadas em @api_view
-    ├── tests.py                       # 14 testes unitários automatizados (100% aprovados)
+    ├── tests.py                       # Suíte completa de testes unitários e de integração Apify
     │
     └── services/                      # Camada de Serviços Desacoplados
-        ├── postzen_client.py          # Cliente HTTP PostZen (Bearer POSTZEN_API_KEY, cache, retry)
-        ├── postzen_accounts.py        # Perfis, fluxo OAuth /v1/connect/tiktok e contas conectadas
-        ├── postzen_analytics.py       # Métricas de vídeos, account-insights e seguidores
-        ├── postzen_comments.py        # Leitura de comentários (TikTok for Business)
-        ├── tiktok_service.py          # Normalização de URLs e consulta exclusiva via PostZen
+        ├── apify_client.py            # Cliente HTTP Apify v2 (Bearer APIFY_API_TOKEN, polling, cache, erros)
+        ├── apify_normalizer.py        # Normalização de datasets preservando 0 vs None e validação de alvo
+        ├── apify_tiktok_profiles.py   # Parsing e coleta dinâmica de qualquer @perfil público
+        ├── apify_tiktok_videos.py     # Parsing, anti-SSRF para links curtos e coleta de vídeo individual
+        ├── tiktok_investigation.py    # Orquestrador assíncrono/síncrono com estágios de progresso
+        ├── tiktok_service.py          # Fachada unificada via Apify + entrada manual sem métricas falsas
         ├── statistics_service.py      # Cálculos determinísticos, médias, medianas, IQR e taxas
         ├── fact_check_service.py      # Checagem de alegações com Base Forense Nacional e Gemini
         └── ai_analysis_service.py     # Classificação pericial nas 5 categorias oficiais pt-BR
@@ -54,12 +55,12 @@ Armazena os metadados do criador auditado:
 - `full_name`: Nome de exibição
 - `avatar_url`: Imagem de perfil
 - `is_verified`: Selo de verificação oficial do TikTok
-- `followers_count`: Total de seguidores
+- `followers_count`: Total de seguidores (`0` quando indisponível no payload)
 - `following_count`: Total de contas seguidas
 - `likes_received_count`: Total de curtidas recebidas no perfil
 - `videos_count`: Total de vídeos publicados
 - `biography`: Texto da bio
-- `category`: Categoria temática (Saúde, Finanças, Notícias, etc.)
+- `category`: Categoria temática
 - `profile_url`: Link direto para o perfil
 
 ### 2.2. `TikTokVideo` (Publicações Individuais)
@@ -67,7 +68,7 @@ Armazena métricas públicas e transcrições dos vídeos:
 - `video_id`: Identificador numérico do vídeo
 - `profile`: Chave estrangeira (`ForeignKey`) para `TikTokProfile`
 - `caption`: Legenda da publicação
-- `transcript`: Transcrição da fala/áudio do vídeo
+- `transcript`: Transcrição da fala/áudio do vídeo (quando disponível no Actor ou enviada manualmente)
 - `sound_title`: Título do som utilizado
 - `views_count`: Contagem de visualizações/reproduções (plays)
 - `likes_count`: Curtidas
@@ -80,7 +81,7 @@ Armazena métricas públicas e transcrições dos vídeos:
 Registra o laudo pericial gerado a cada consulta:
 - `report_id`: Código identificador do dossiê (`report_YYYYMMDD_HHMMSS`)
 - `profile`: Chave estrangeira para `TikTokProfile`
-- `data_source`: Fonte dos dados (`postzen_api`, `sandbox_dataset`, `manual_input`)
+- `data_source`: Fonte dos dados (`apify_api`, `sandbox_dataset`, `manual_input`)
 - `is_demo`: Booleano identificando se foi executado com amostragem didática
 - `sample_size`: Quantidade de vídeos auditados
 - `average_views`: Média aritmética de visualizações
@@ -109,13 +110,7 @@ Armazena afirmações isoladas extraídas do conteúdo:
 - `scientific_consensus`: Consenso científico ou regulatório vigente
 
 ### 2.5. `EvidenceSource` (Fontes Institucionais de Evidência)
-Referências primárias associadas à alegação checada:
-- `claim`: Vinculação à `ClaimVerification`
-- `name`: Nome do órgão ou instituição (ex: ANVISA, CFM, CVM, SBD, Agência Lupa)
-- `title`: Título da diretriz, norma técnica ou checagem jornalística
-- `url`: Link oficial da fonte
-- `quote`: Citação direta ou trecho normativo
-- `is_official`: Booleano diferenciando órgãos reguladores estatais de agências de fact-checking
+Referências primárias associadas à alegação checada (`name`, `title`, `url`, `quote`, `is_official`).
 
 ---
 
@@ -128,7 +123,7 @@ Diagnóstico e status de prontidão da infraestrutura:
 ```json
 {
   "system": "Fato ou Farsa API Gateway (Django REST Framework Backend)",
-  "version": "4.0.0 (Django Architecture / TCC)",
+  "version": "5.0.0 (Django Architecture / Apify)",
   "framework": "Django 5 + Django REST Framework",
   "platform": "TikTok",
   "database": "SQLite3 (Django ORM)",
@@ -140,67 +135,39 @@ Diagnóstico e status de prontidão da infraestrutura:
   },
   "tiktok": {
     "configured": false,
-    "provider": "PostZen",
+    "provider": "Apify",
     "exclusiveProvider": true,
-    "mode": "sandbox_curated",
-    "apiVersion": "PostZen v1",
-    "oauthConnectEndpoint": "/api/integrations/postzen/connect/url/",
-    "termsCompliance": "Anti-scraping strictly respected; PostZen exclusive provider"
+    "mode": "awaiting_apify_configuration",
+    "apiVersion": "Apify API v2",
+    "investigationEndpoint": "/api/tiktok/investigations/",
+    "statusEndpoint": "/api/integrations/apify/status/",
+    "dynamicProfilesAndVideos": true
   }
 }
 ```
 
-### 3.2. `POST /api/analyze`
-Executa a auditoria completa de um perfil e persiste os dados no SQLite via Django ORM.
-Aceita dois formatos de entrada:
-1. **Payload direto do frontend:** `{ "profile": {...}, "posts": [...], "statistics": {...} }`
-2. **Entrada de link/usuário:** `{ "usernameOrUrl": "@saude_vital_brasil", "manualTranscript": "..." }`
+### 3.2. `GET /api/integrations/apify/status/`
+Retorna estado seguro da configuração Apify (`tokenConfigured`, `readyForProfiles`, `readyForVideos`, limites configuráveis e capacidades suportadas), sem expor `APIFY_API_TOKEN`.
 
-**Retorno estruturado:**
-```json
-{
-  "classification": "Indícios que merecem investigação",
-  "confidenceScore": 85,
-  "confidenceLevel": "Média",
-  "evidenceSummary": "Identificado 1 vídeo com desvio atípico entre visualizações e taxa de curtidas.",
-  "supportingObservations": [
-    "Amostragem de vídeos do TikTok analisada.",
-    "Presença de outlier estatístico detectado via IQR."
-  ],
-  "alternativeExplanations": [
-    "Picos de reproduções no TikTok podem decorrer da distribuição orgânica da FYP."
-  ],
-  "limitations": [
-    "Análise restrita a dados públicos e metadados informados no momento da checagem."
-  ],
-  "recommendedNextSteps": [
-    "Consultar órgãos reguladores (ANVISA, CFM, CVM) antes de qualquer tomada de decisão."
-  ],
-  "analyzedAspects": [
-    { "aspect": "Integridade Estatística", "evaluation": "Padrão com dispersão atípica", "status": "alerta" }
-  ],
-  "modelUsed": "Google GenAI (gemini-2.5-flash) via Django",
-  "requiresOfficialReport": false
-}
-```
+### 3.3. `POST /api/tiktok/investigations/` e `GET /api/tiktok/investigations/<run_id>/`
+Fluxo assíncrono/síncrono completo para investigar qualquer perfil público ou vídeo individual do TikTok via Apify:
+- **Body (`POST`):** `{ "input": "@qualquer_perfil_ou_url", "mode": "auto" | "profile" | "video", "videoLimit": 10, "asyncMode": true, "includeFactCheck": true }`
+- **Retorno (`POST`):** `{ "runId": "...", "status": "RUNNING" | "SUCCEEDED", "stage": "...", "stageLabel": "...", "mode": "profile" | "video" }`
+- **Polling (`GET /<run_id>/`):** Atualiza o status do run no Apify (`GET /v2/actor-runs/{runId}`), coleta e normaliza os itens do dataset (`GET /v2/datasets/{datasetId}/items`) e executa checagem factual + análise pericial quando `includeFactCheck=true`.
 
-### 3.3. `POST /api/verify-claims`
-Checagem pontual de alegações factuais contidas em legendas ou transcrições de vídeos:
-- **Body:** `{ "caption": "Chá da Amazônia cura diabetes em 48 horas", "topic": "Saúde" }`
-- **Retorno:** Lista de alegações classificadas com fontes institucionais (SBD, ANVISA, Agência Lupa).
+### 3.4. `POST /api/analyze`
+Executa a auditoria completa de um perfil/vídeo e persiste os dados no SQLite via Django ORM. Aceita payload direto (`profile`, `posts`, `statistics`) ou entrada de link/usuário + `manualTranscript`.
 
-### 3.4. `POST /api/calculate-stats`
-Cálculo puro e determinístico de métricas agregadas:
-- **Body:** `{ "posts": [...], "followerCount": 100000 }`
-- **Retorno:** Médias, medianas, desvio padrão, IQR, fórmula de `views_to_followers_ratio` e limitações amostrais.
+### 3.5. `POST /api/verify-claims`
+Checagem pontual de alegações factuais contidas em legendas ou transcrições de vídeos (`caption`, `topic`, `profileName`).
 
-### 3.5. `POST /api/tiktok/profile`
-Normalização de vídeos e perfil do TikTok a partir de URL ou `@username`, consultando exclusivamente contas autorizadas via PostZen ou fallback transparente (`manual_input` / `sandbox_dataset`).
+### 3.6. `POST /api/calculate-stats`
+Cálculo puro e determinístico de métricas agregadas (`average_views`, `median_views`, `std_dev_views`, `views_to_followers_ratio`, `engagement_rate`, `outlier_count` via IQR e `data_limitations`).
 
-### 3.6. `GET /api/integrations/postzen/*`
-Endpoints de integração exclusiva PostZen: `status/`, `profiles/`, `connect/url/`, `connect/callback/`, `accounts/`, `analytics/`, `followers/` e `comments/`.
+### 3.7. `POST /api/tiktok/profile`
+Normalização de vídeos e perfil do TikTok a partir de URL ou `@username`, coletando dinamicamente via Apify (`apify_api`) ou operando sobre transcrição manual (`manual_input`).
 
-### 3.7. `GET /api/history`
+### 3.8. `GET /api/history`
 Consulta os dossiês e auditorias previamente gravados no banco de dados SQLite via Django ORM.
 
 ---
@@ -217,22 +184,15 @@ pip install -r requirements.txt
 python manage.py migrate
 ```
 
-### 4.3. Execução dos Testes Automatizados (14 Testes)
+### 4.3. Execução dos Testes Automatizados
 ```bash
 python manage.py test verification -v 2
 ```
-*Garante a validação de cálculos estatísticos, normalização de URLs do TikTok, categorização de alegações e integridade de persistência no ORM.*
 
 ### 4.4. Inicialização do Servidor Django
 ```bash
 python manage.py runserver 127.0.0.1:5001 --noreload
 ```
-
-### 4.5. Criação de Administrador para o Painel Django Admin
-```bash
-python manage.py createsuperuser
-```
-Acesse o painel em: `http://127.0.0.1:5001/admin/`
 
 ---
 
@@ -243,5 +203,5 @@ Acesse o painel em: `http://127.0.0.1:5001/admin/`
    - *Ressalva Metodológica:* Não reflete proporção de seguidores alcançados, dado que o algoritmo de recomendação do TikTok ("Para Você" / FYP) entrega conteúdos para usuários não seguidores.
 2. **Classificação nos 5 Vereditos de Integridade:**
    - Previne termos sensacionalistas e garante imparcialidade conforme preceitos do Marco Civil da Internet (Lei 12.965/2014) e da Lei Geral de Proteção de Dados (LGPD).
-3. **Respeito aos Termos de Serviço e Integração Exclusiva via PostZen:**
-   - Repúdio ao *web scraping* não autorizado e eliminação de credenciais diretas do TikTok; acesso a contas e métricas realizado exclusivamente mediante autorização OAuth do titular via **PostZen** (somente leitura) ou submissão manual para auditoria factual.
+3. **Separação Metodológica com Apify:**
+   - O **Apify** é utilizado exclusivamente como camada de coleta dinâmica de dados públicos (sem contas fixas ou credenciais diretas do TikTok), preservando estritamente `0` vs `null` e mantendo o módulo de checagem factual totalmente independente das métricas de engajamento.

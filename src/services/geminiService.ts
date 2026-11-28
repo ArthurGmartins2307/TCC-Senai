@@ -1,6 +1,7 @@
 /**
- * Fato ou Farsa - Serviço de Comunicação com a API Central (TikTok & IA)
- * Conexão com rotas do backend: /api/status, /api/analyze, /api/verify-claims e /api/tiktok/*
+ * Fato ou Farsa - Serviço de Comunicação com a API Central (TikTok via Apify & Gemini)
+ * Conexão com rotas do backend: /api/status, /api/integrations/apify/status,
+ * /api/tiktok/investigations, /api/tiktok/profile, /api/verify-claims e /api/analyze.
  */
 
 import {
@@ -10,18 +11,25 @@ import {
   AIAnalysisResult,
   FactCheckResult,
   SystemStatus,
-  PostZenStatus,
-  PostZenProfilesResponse,
-  PostZenConnectUrlResponse,
-  PostZenAccountsResponse,
-  PostZenAnalyticsResponse,
-  PostZenFollowerStatsResponse,
-  PostZenCommentsResponse,
+  ApifyStatus,
+  InvestigationMode,
+  InvestigationProgressState,
 } from '../types';
 
-/**
- * Helper para requisições seguras que tratam retornos não-JSON ou HTML sem quebrar com SyntaxError
- */
+export class ApiClientError extends Error {
+  errorCode?: string;
+  statusCode?: number;
+  details?: Record<string, any>;
+
+  constructor(message: string, errorCode?: string, statusCode?: number, details?: Record<string, any>) {
+    super(message);
+    this.name = 'ApiClientError';
+    this.errorCode = errorCode;
+    this.statusCode = statusCode;
+    this.details = details;
+  }
+}
+
 async function safeJsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   const rawText = await res.text();
@@ -32,113 +40,154 @@ async function safeJsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
   } catch {
     const preview = rawText.slice(0, 80).replace(/\s+/g, ' ').trim();
     if (!res.ok) {
-      throw new Error(`Servidor retornou status ${res.status}: ${preview || 'resposta não-JSON'}`);
+      throw new ApiClientError(
+        `Servidor retornou status ${res.status}: ${preview || 'resposta não-JSON'}`,
+        'http_error',
+        res.status
+      );
     }
-    throw new Error(`Resposta do backend em formato inesperado (não é JSON): ${preview}`);
+    throw new ApiClientError(
+      `Resposta do backend em formato inesperado (não é JSON): ${preview}`,
+      'invalid_json'
+    );
   }
 
   if (!res.ok) {
     const errorMsg =
-      data?.error || data?.detail || data?.message || data?.details || `Erro na resposta do servidor: status ${res.status}`;
-    throw new Error(errorMsg);
+      data?.message ||
+      data?.error ||
+      data?.detail ||
+      `Erro na resposta do servidor: status ${res.status}`;
+    throw new ApiClientError(
+      typeof errorMsg === 'string' ? errorMsg : `Erro ${res.status}`,
+      data?.errorCode,
+      res.status,
+      data?.details
+    );
   }
 
   return data as T;
 }
 
-function buildClientFallbackAnalysis(
-  profile: TikTokProfile,
-  posts: TikTokVideo[],
-  statistics: StatisticalSummary,
-  reason?: string
-): AIAnalysisResult {
-  const outlierCount = statistics?.outlierCount || 0;
-  const suspiciousScore = statistics?.suspiciousEngagementScore || 0;
-  const likesToViews = statistics?.likesToViewsRatio;
+export function detectTikTokInputKind(rawInput: string): {
+  valid: boolean;
+  detectedMode?: InvestigationMode;
+  label?: string;
+  errorMessage?: string;
+} {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return { valid: false };
 
-  let classification: any = 'Sem indícios relevantes identificados';
-  let level: 'Baixa' | 'Média' | 'Alta' = 'Média';
-  let requiresReport = false;
+  const looksLikeUrl =
+    /^https?:\/\//i.test(trimmed) ||
+    trimmed.includes('/') ||
+    (trimmed.includes('.') &&
+      ['.com', '.br', '.org', '.net', '.io', '.ly', '.me'].some((tld) =>
+        trimmed.toLowerCase().includes(tld)
+      ));
 
-  if (suspiciousScore > 70) {
-    classification = 'Evidências consistentes de falsidade ou manipulação';
-    level = 'Alta';
-    requiresReport = true;
-  } else if (suspiciousScore > 45 || outlierCount > 1) {
-    classification = 'Indícios que merecem investigação';
-    level = 'Média';
-  } else if (!posts || posts.length === 0) {
-    classification = 'Dados insuficientes para concluir';
-    level = 'Baixa';
+  if (looksLikeUrl) {
+    try {
+      const parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+      const host = parsed.hostname.toLowerCase().replace(/\.+$/, '');
+      const allowed = ['tiktok.com', 'www.tiktok.com', 'm.tiktok.com', 'vm.tiktok.com', 'vt.tiktok.com'];
+      if (!allowed.includes(host)) {
+        return {
+          valid: false,
+          errorMessage: 'URL não reconhecida como domínio oficial do TikTok.',
+        };
+      }
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      if (host === 'vm.tiktok.com' || host === 'vt.tiktok.com' || (parts.length >= 2 && parts[0].toLowerCase() === 't')) {
+        return {
+          valid: true,
+          detectedMode: 'video',
+          label: 'Link encurtado de vídeo do TikTok',
+        };
+      }
+      if (parts.some((p) => p === 'video' || p === 'photo')) {
+        return {
+          valid: true,
+          detectedMode: 'video',
+          label: 'URL de vídeo individual do TikTok',
+        };
+      }
+      const userPart = parts.find((p) => p.startsWith('@'));
+      if (userPart) {
+        return {
+          valid: true,
+          detectedMode: 'profile',
+          label: `URL de perfil (${userPart})`,
+        };
+      }
+      return {
+        valid: false,
+        errorMessage: 'Não foi possível identificar @usuário ou vídeo nesta URL do TikTok.',
+      };
+    } catch {
+      return { valid: false, errorMessage: 'Formato de URL inválido.' };
+    }
   }
 
-  const likesRatioStr =
-    likesToViews !== null && likesToViews !== undefined ? `${likesToViews.toFixed(2)}%` : 'Indisponível';
+  if (/^\d{15,22}$/.test(trimmed)) {
+    return {
+      valid: true,
+      detectedMode: 'video',
+      label: `ID de vídeo (${trimmed})`,
+    };
+  }
+
+  const cleanUser = trimmed.replace(/^@+/, '').replace(/\/+$/, '');
+  if (/^[a-zA-Z0-9._]{1,24}$/.test(cleanUser)) {
+    return {
+      valid: true,
+      detectedMode: 'profile',
+      label: `Perfil público @${cleanUser}`,
+    };
+  }
 
   return {
-    classification,
-    confidenceScore: Math.min(88, Math.max(50, suspiciousScore + 20)),
-    confidenceLevel: level,
-    evidenceSummary: `Auditoria forense calculada para @${profile?.username || 'criador_tiktok'} com ${posts?.length || 0} vídeo(s) do TikTok avaliado(s). ${
-      outlierCount > 0
-        ? `Identificados ${outlierCount} vídeos com desvios atípicos nas métricas de engajamento.`
-        : 'Distribuição estatística homogênea e regular observada nas métricas auditadas.'
-    }`,
-    supportingObservations: [
-      `Amostragem de ${posts?.length || 0} vídeos com ${statistics?.postsWithMetricsCount || 0} métricas públicas apuradas.`,
-      `Relação curtidas por reprodução: ${likesRatioStr}.`,
-      outlierCount > 0
-        ? `Presença de ${outlierCount} vídeo(s) com comportamento classificado como outlier estatístico.`
-        : 'Ausência de anomalias estatísticas severas nas métricas agregadas.',
-    ],
-    alternativeExplanations: [
-      'Picos de reproduções no TikTok podem decorrer da distribuição orgânica pelo algoritmo da Página "Para Você" (FYP).',
-      'A taxa de curtidas pode oscilar conforme formato do conteúdo, polêmica ou retenção de áudio.',
-    ],
-    limitations: [
-      'Análise baseada em dados públicos e metadados informados no momento da checagem.',
-      reason
-        ? `Nota técnica: Análise processada no módulo forense de contingência (${formatReason(reason)}).`
-        : 'Métricas detalhadas de retenção requerem autorização expressa da conta no TikTok.',
-    ],
-    recommendedNextSteps: [
-      'Verificar fontes citadas nas legendas dos vídeos em caso de alegações de saúde ou finanças.',
-      'Consultar registros em órgãos reguladores (ANVISA, CFM, CVM) antes de qualquer tomada de decisão.',
-    ],
-    analyzedAspects: [
-      {
-        aspect: 'Integridade Estatística',
-        evaluation: outlierCount > 0 ? 'Padrão com dispersão atípica de reproduções.' : 'Padrão regular de visualizações.',
-        status: outlierCount > 1 ? 'alerta' : 'normal',
-      },
-      {
-        aspect: 'Consistência de Engajamento',
-        evaluation: `Pontuação de anomalia calculada em ${suspiciousScore}/100.`,
-        status: suspiciousScore > 50 ? 'alerta' : 'normal',
-      },
-    ],
-    investigatedAt: new Date().toLocaleString('pt-BR'),
-    modelUsed: 'Motor Forense Local (Contingência Resiliente)',
-    requiresOfficialReport: requiresReport,
+    valid: false,
+    errorMessage: 'Use um @usuário válido ou cole uma URL pública do TikTok.',
   };
 }
 
-function formatReason(raw?: string): string {
-  if (!raw) return 'modo determinístico';
-  if (raw.includes('429') || raw.includes('quota') || raw.includes('RESOURCE_EXHAUSTED')) {
-    return 'cota temporária de requisições excedida';
-  }
-  return 'modo de alta disponibilidade';
+function buildUnavailableAiResult(err: any): AIAnalysisResult {
+  const errorCode = err instanceof ApiClientError ? err.errorCode : undefined;
+  const rawMsg =
+    err?.message ||
+    'A verificação por Inteligência Artificial (Gemini) não pôde ser concluída no momento.';
+
+  return {
+    aiAvailable: false,
+    status: 'unavailable',
+    errorCode,
+    errorMessage: rawMsg,
+    classification: 'Dados insuficientes para concluir',
+    confidenceScore: 0,
+    confidenceLevel: 'Baixa',
+    evidenceSummary: `A verificação por Inteligência Artificial (Gemini) não pôde ser concluída: ${rawMsg}`,
+    supportingObservations: [],
+    alternativeExplanations: [],
+    limitations: [
+      rawMsg,
+      'Nenhuma classificação automática por IA foi gerada para este relatório.',
+    ],
+    recommendedNextSteps: [
+      'Os dados públicos e métricas coletados via Apify permanecem preservados acima.',
+      'Tente reavaliar com IA novamente mais tarde ou verifique os limites da chave GEMINI_API_KEY.',
+    ],
+    analyzedAspects: [],
+    investigatedAt: new Date().toLocaleString('pt-BR'),
+    modelUsed: 'Gemini Indisponível',
+    requiresOfficialReport: false,
+  };
 }
 
-/**
- * Consulta a avaliação forense com o Gemini no backend
- */
 export async function requestAiAnalysis(
   profile: TikTokProfile,
   posts: TikTokVideo[],
-  statistics: StatisticalSummary,
-  fallbackPreset?: AIAnalysisResult
+  statistics: StatisticalSummary
 ): Promise<AIAnalysisResult> {
   try {
     return await safeJsonFetch<AIAnalysisResult>('/api/analyze', {
@@ -153,16 +202,10 @@ export async function requestAiAnalysis(
       }),
     });
   } catch (err: any) {
-    if (fallbackPreset) {
-      return fallbackPreset;
-    }
-    return buildClientFallbackAnalysis(profile, posts, statistics, err?.message);
+    return buildUnavailableAiResult(err);
   }
 }
 
-/**
- * Executa a checagem de alegações e evidências com o motor de busca e agências
- */
 export async function requestFactCheck(
   caption: string,
   topic: string = 'Geral',
@@ -181,15 +224,13 @@ export async function requestFactCheck(
   });
 }
 
-/**
- * Consulta perfil e vídeos através do provedor exclusivo PostZen (contas autorizadas)
- * ou fallback transparente com transcrição manual
- */
 export async function fetchTikTokProfileData(
   usernameOrUrl: string,
-  manualTranscript?: string
+  manualTranscript?: string,
+  options?: { mode?: 'auto' | InvestigationMode; videoLimit?: number }
 ): Promise<{
-  source: 'postzen_api' | 'sandbox_dataset' | 'manual_input';
+  mode?: InvestigationMode;
+  source: 'apify_api' | 'sandbox_dataset' | 'manual_input';
   isLiveApi: boolean;
   statusMessage: string;
   retrievedAt: string;
@@ -204,91 +245,134 @@ export async function fetchTikTokProfileData(
     body: JSON.stringify({
       usernameOrUrl,
       manualTranscript,
+      mode: options?.mode || 'auto',
+      videoLimit: options?.videoLimit,
     }),
   });
 }
 
-// Alias de retrocompatibilidade
-export const fetchInstagramProfileData = fetchTikTokProfileData;
+export async function investigateTikTokWithProgress(options: {
+  input: string;
+  mode: InvestigationMode;
+  videoLimit?: number;
+  manualTranscript?: string;
+  onProgress?: (progress: InvestigationProgressState) => void;
+}): Promise<{
+  mode?: InvestigationMode;
+  source: 'apify_api' | 'sandbox_dataset' | 'manual_input';
+  isLiveApi: boolean;
+  statusMessage: string;
+  retrievedAt: string;
+  profile: TikTokProfile;
+  posts: TikTokVideo[];
+}> {
+  const { input, mode, videoLimit, manualTranscript, onProgress } = options;
 
-/**
- * Consulta o status operacional das integrações de APIs
- */
+  onProgress?.({
+    stage: 'validating_input',
+    stageLabel: 'Validando URL do TikTok',
+    stepIndex: 1,
+    totalSteps: 7,
+  });
+
+  // Fluxo puramente manual quando o usuário envia transcrição sem URL/usuário ou quando Apify não está ativo
+  if (!input.trim() && manualTranscript?.trim()) {
+    onProgress?.({
+      stage: 'normalizing_data',
+      stageLabel: 'Processando dados coletados',
+      stepIndex: 4,
+      totalSteps: 7,
+    });
+    return await fetchTikTokProfileData('@conteudo_manual', manualTranscript, { mode, videoLimit });
+  }
+
+  onProgress?.({
+    stage: 'starting_apify',
+    stageLabel: 'Iniciando coleta via Apify',
+    stepIndex: 2,
+    totalSteps: 7,
+  });
+
+  let startResp: any;
+  try {
+    startResp = await safeJsonFetch<any>('/api/tiktok/investigations/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        input,
+        mode,
+        videoLimit: mode === 'profile' ? videoLimit : 1,
+        manualTranscript,
+        asyncMode: true,
+        includeFactCheck: false,
+      }),
+    });
+  } catch (err: any) {
+    // Se usuário forneceu transcrição manual explícita e Apify não está configurado, permite fluxo manual transparente
+    if (
+      manualTranscript?.trim() &&
+      err instanceof ApiClientError &&
+      err.errorCode === 'missing_api_token'
+    ) {
+      return await fetchTikTokProfileData(input, manualTranscript, { mode, videoLimit });
+    }
+    throw err;
+  }
+
+  if (startResp.status === 'SUCCEEDED' && startResp.result) {
+    onProgress?.({
+      stage: 'normalizing_data',
+      stageLabel: 'Processando dados coletados',
+      stepIndex: 4,
+      totalSteps: 7,
+      runId: startResp.runId,
+    });
+    return startResp.result;
+  }
+
+  const runId = String(startResp.runId || '');
+  if (!runId) {
+    throw new ApiClientError('Não foi possível iniciar a coleta via Apify.', 'apify_error');
+  }
+
+  onProgress?.({
+    stage: 'collecting_data',
+    stageLabel: 'Coletando informações públicas',
+    stepIndex: 3,
+    totalSteps: 7,
+    runId,
+  });
+
+  const maxPolls = 45;
+  for (let i = 0; i < maxPolls; i++) {
+    await new Promise((r) => setTimeout(r, 1500));
+    const pollResp = await safeJsonFetch<any>(
+      `/api/tiktok/investigations/${encodeURIComponent(runId)}/?includeFactCheck=false`
+    );
+
+    if (pollResp.status === 'SUCCEEDED' && pollResp.result) {
+      onProgress?.({
+        stage: 'normalizing_data',
+        stageLabel: 'Processando dados coletados',
+        stepIndex: 4,
+        totalSteps: 7,
+        runId,
+      });
+      return pollResp.result;
+    }
+  }
+
+  throw new ApiClientError(
+    'A coleta no Apify excedeu o tempo de espera na interface. Tente novamente com um limite menor de vídeos.',
+    'execution_timeout',
+    504
+  );
+}
+
 export async function fetchSystemStatus(): Promise<SystemStatus> {
   return await safeJsonFetch<SystemStatus>('/api/status');
 }
 
-function buildQueryString(params?: Record<string, string | number | boolean | undefined>): string {
-  if (!params) return '';
-  const search = new URLSearchParams();
-  Object.entries(params).forEach(([key, val]) => {
-    if (val !== undefined && val !== null && val !== '') {
-      search.set(key, String(val));
-    }
-  });
-  const str = search.toString();
-  return str ? `?${str}` : '';
+export async function fetchApifyStatus(): Promise<ApifyStatus> {
+  return await safeJsonFetch<ApifyStatus>('/api/integrations/apify/status/');
 }
-
-export async function fetchPostZenStatus(): Promise<PostZenStatus> {
-  return await safeJsonFetch<PostZenStatus>('/api/integrations/postzen/status/');
-}
-
-export async function fetchPostZenProfiles(refresh = false): Promise<PostZenProfilesResponse> {
-  const qs = buildQueryString(refresh ? { refresh: true } : undefined);
-  return await safeJsonFetch<PostZenProfilesResponse>(`/api/integrations/postzen/profiles/${qs}`);
-}
-
-export async function requestPostZenConnectUrl(params?: {
-  profileId?: string;
-  accountId?: string;
-  redirectUrl?: string;
-}): Promise<PostZenConnectUrlResponse> {
-  const qs = buildQueryString(params);
-  return await safeJsonFetch<PostZenConnectUrlResponse>(`/api/integrations/postzen/connect/url/${qs}`);
-}
-
-export async function fetchPostZenAccounts(refresh = false): Promise<PostZenAccountsResponse> {
-  const qs = buildQueryString(refresh ? { refresh: true } : undefined);
-  return await safeJsonFetch<PostZenAccountsResponse>(`/api/integrations/postzen/accounts/${qs}`);
-}
-
-export async function fetchPostZenAnalytics(params?: {
-  accountId?: string;
-  postId?: string;
-  fromDate?: string;
-  toDate?: string;
-  page?: number;
-  limit?: number;
-  sortBy?: string;
-  order?: 'asc' | 'desc';
-  includeInsights?: boolean;
-  refresh?: boolean;
-}): Promise<PostZenAnalyticsResponse> {
-  const qs = buildQueryString(params);
-  return await safeJsonFetch<PostZenAnalyticsResponse>(`/api/integrations/postzen/analytics/${qs}`);
-}
-
-export async function fetchPostZenFollowers(params?: {
-  accountId?: string;
-  fromDate?: string;
-  toDate?: string;
-  granularity?: string;
-  refresh?: boolean;
-}): Promise<PostZenFollowerStatsResponse> {
-  const qs = buildQueryString(params);
-  return await safeJsonFetch<PostZenFollowerStatsResponse>(`/api/integrations/postzen/followers/${qs}`);
-}
-
-export async function fetchPostZenComments(params?: {
-  accountId?: string;
-  postId?: string;
-  page?: number;
-  limit?: number;
-  cursor?: string;
-  refresh?: boolean;
-}): Promise<PostZenCommentsResponse> {
-  const qs = buildQueryString(params);
-  return await safeJsonFetch<PostZenCommentsResponse>(`/api/integrations/postzen/comments/${qs}`);
-}
-

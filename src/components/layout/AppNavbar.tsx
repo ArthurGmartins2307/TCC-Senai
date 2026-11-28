@@ -150,12 +150,11 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
             {/* Botão de Status das APIs & Integrações */}
             <button
               onClick={onOpenApiModal}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer"
-              title="Status e documentação das APIs oficiais (PostZen TikTok API, Gemini AI, Base Forense)"
+              className="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              title="Status e configuração das APIs (Apify TikTok API, Gemini AI, Base Forense)"
             >
               <Server className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
               <span className="hidden lg:inline">APIs</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
             </button>
 
             {/* Botão de Histórico */}
@@ -274,8 +273,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
               {/* Status do Mecanismo */}
               <div className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-xs">
                 <span className="text-slate-600 dark:text-slate-400">Verificação TikTok:</span>
-                <span className="flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400 font-mono text-[11px]">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400 font-mono text-[11px]">
                   Ativa
                 </span>
               </div>
@@ -361,7 +359,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                         APIs &amp; Status
                       </span>
                       <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                        PostZen (TikTok API) &amp; Gemini
+                        Apify (Coleta TikTok) &amp; Gemini
                       </span>
                     </div>
                   </div>

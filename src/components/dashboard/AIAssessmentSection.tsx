@@ -83,6 +83,7 @@ export const AIAssessmentSection: React.FC<AIAssessmentSectionProps> = ({
     }
   };
 
+  const isAiUnavailable = aiResult.aiAvailable === false || aiResult.status === 'unavailable';
   const badge = getBadgeConfig(aiResult.classification);
   const Icon = badge.icon;
 
@@ -105,63 +106,87 @@ export const AIAssessmentSection: React.FC<AIAssessmentSectionProps> = ({
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-250 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 shrink-0 cursor-pointer"
         >
           <RotateCcw className={`h-3 w-3 ${isLoading ? 'animate-spin' : ''}`} />
-          <span>{isLoading ? 'Reavaliando...' : 'Reavaliar com IA'}</span>
+          <span>{isLoading ? 'Reavaliando...' : isAiUnavailable ? 'Tentar novamente com IA' : 'Reavaliar com IA'}</span>
         </button>
       </div>
 
-      {/* Classificação em Destaque */}
-      <div className={`rounded-xl border p-4 ${badge.bg} flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
-        <div className="flex items-start sm:items-center gap-3">
-          <Icon className="h-6 w-6 shrink-0 mt-0.5 sm:mt-0" />
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-extrabold text-sm sm:text-base tracking-tight">
-                {aiResult.classification}
-              </span>
+      {isAiUnavailable ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 p-4 sm:p-5 space-y-3"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div className="space-y-1.5">
+              <h4 className="text-sm font-bold text-amber-900 dark:text-amber-200">
+                Verificação por Inteligência Artificial (Gemini) não pôde ser concluída
+              </h4>
+              <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+                {aiResult.errorMessage || aiResult.evidenceSummary}
+              </p>
+              <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                Os dados públicos do TikTok coletados via Apify e as métricas estatísticas exibidas acima estão completos e não foram substituídos por resultados simulados.
+              </p>
             </div>
-            <p className="text-xs opacity-90 leading-snug mt-0.5">{badge.headline}</p>
           </div>
         </div>
+      ) : (
+        <>
+          {/* Classificação em Destaque */}
+          <div className={`rounded-xl border p-4 ${badge.bg} flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
+            <div className="flex items-start sm:items-center gap-3">
+              <Icon className="h-6 w-6 shrink-0 mt-0.5 sm:mt-0" />
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-extrabold text-sm sm:text-base tracking-tight">
+                    {aiResult.classification}
+                  </span>
+                </div>
+                <p className="text-xs opacity-90 leading-snug mt-0.5">{badge.headline}</p>
+              </div>
+            </div>
 
-        <div className="text-left sm:text-right text-[11px] font-mono shrink-0 pt-1 sm:pt-0">
-          <span>Nível de evidência: </span>
-          <strong className="underline">{aiResult.confidenceLevel}</strong>
-        </div>
-      </div>
+            <div className="text-left sm:text-right text-[11px] font-mono shrink-0 pt-1 sm:pt-0">
+              <span>Nível de evidência: </span>
+              <strong className="underline">{aiResult.confidenceLevel}</strong>
+            </div>
+          </div>
 
-      {/* Síntese Concisa do Resultado */}
-      <div className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-slate-950/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-        <p>{aiResult.evidenceSummary}</p>
-      </div>
+          {/* Síntese Concisa do Resultado */}
+          <div className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-slate-950/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+            <p>{aiResult.evidenceSummary}</p>
+          </div>
 
-      {/* Grid com Principais Motivos, Evidências e Hipóteses Alternativas */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-        {/* Motivos e Evidências de Suporte */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
-          <h4 className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-            <CheckCircle2 className="h-4 w-4 text-[#00A86B] dark:text-emerald-400" />
-            <span>Principais motivos e evidências de suporte</span>
-          </h4>
-          <ul className="space-y-1.5 text-slate-600 dark:text-slate-400 leading-relaxed pl-5 list-disc">
-            {aiResult.supportingObservations.map((obs, idx) => (
-              <li key={idx}>{obs}</li>
-            ))}
-          </ul>
-        </div>
+          {/* Grid com Principais Motivos, Evidências e Hipóteses Alternativas */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            {/* Motivos e Evidências de Suporte */}
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+              <h4 className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-[#00A86B] dark:text-emerald-400" />
+                <span>Principais motivos e evidências de suporte</span>
+              </h4>
+              <ul className="space-y-1.5 text-slate-600 dark:text-slate-400 leading-relaxed pl-5 list-disc">
+                {aiResult.supportingObservations.map((obs, idx) => (
+                  <li key={idx}>{obs}</li>
+                ))}
+              </ul>
+            </div>
 
-        {/* Hipóteses Alternativas */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
-          <h4 className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-            <Scale className="h-4 w-4 text-[#003876] dark:text-blue-400" />
-            <span>Hipóteses alternativas (contexto benigno)</span>
-          </h4>
-          <ul className="space-y-1.5 text-slate-600 dark:text-slate-400 leading-relaxed pl-5 list-disc">
-            {aiResult.alternativeExplanations.map((alt, idx) => (
-              <li key={idx}>{alt}</li>
-            ))}
-          </ul>
-        </div>
-      </div>
+            {/* Hipóteses Alternativas */}
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+              <h4 className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                <Scale className="h-4 w-4 text-[#003876] dark:text-blue-400" />
+                <span>Hipóteses alternativas (contexto benigno)</span>
+              </h4>
+              <ul className="space-y-1.5 text-slate-600 dark:text-slate-400 leading-relaxed pl-5 list-disc">
+                {aiResult.alternativeExplanations.map((alt, idx) => (
+                  <li key={idx}>{alt}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Botão para Expandir Detalhes Técnicos e Limitações */}
       <div className="pt-1">

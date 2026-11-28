@@ -1,6 +1,6 @@
 """
 Fato ou Farsa — Serializadores Django REST Framework (DRF)
-Estrutura de serialização e validação para modelos de auditoria e endpoints REST.
+Estrutura de serialização e validação para modelos de auditoria e endpoints Apify/TikTok.
 """
 
 from rest_framework import serializers
@@ -9,7 +9,7 @@ from .models import (
     TikTokVideo,
     InvestigationReport,
     ClaimVerification,
-    EvidenceSource
+    EvidenceSource,
 )
 
 
@@ -39,7 +39,7 @@ class ClaimVerificationSerializer(serializers.ModelSerializer):
             'confidence',
             'explanation',
             'scientificConsensus',
-            'sources'
+            'sources',
         ]
 
 
@@ -73,7 +73,7 @@ class TikTokVideoSerializer(serializers.ModelSerializer):
             'sharesCount',
             'formattedDate',
             'isOutlier',
-            'anomalyScore'
+            'anomalyScore',
         ]
 
 
@@ -101,7 +101,7 @@ class TikTokProfileSerializer(serializers.ModelSerializer):
             'videosCount',
             'biography',
             'category',
-            'profileUrl'
+            'profileUrl',
         ]
 
 
@@ -131,7 +131,7 @@ class InvestigationReportSerializer(serializers.ModelSerializer):
             'aiAnalysis',
             'dataSource',
             'isDemo',
-            'statusMessage'
+            'statusMessage',
         ]
 
     def get_createdAt(self, obj):
@@ -140,7 +140,7 @@ class InvestigationReportSerializer(serializers.ModelSerializer):
     def get_posts(self, obj):
         if not obj.profile:
             return []
-        videos = obj.profile.videos.all()[:20]
+        videos = obj.profile.videos.all()[:30]
         return TikTokVideoSerializer(videos, many=True).data
 
     def get_statistics(self, obj):
@@ -157,7 +157,7 @@ class InvestigationReportSerializer(serializers.ModelSerializer):
             'postingFrequency': obj.frequency_json or {},
             'sampleSize': obj.sample_size,
             'dateRange': obj.date_range,
-            'dataLimitations': obj.limitations_json or []
+            'dataLimitations': obj.limitations_json or [],
         }
 
     def get_aiAnalysis(self, obj):
@@ -168,51 +168,21 @@ class InvestigationReportSerializer(serializers.ModelSerializer):
             'claims': ClaimVerificationSerializer(claims, many=True).data,
             'engineUsed': obj.engine_used,
             'investigatedAt': obj.created_at.strftime('%d/%m/%Y %H:%M:%S'),
-            'sourcesCount': sum(c.sources.count() for c in claims)
+            'sourcesCount': sum(c.sources.count() for c in claims),
         }
 
 
-class PostZenAnalyticsQuerySerializer(serializers.Serializer):
-    """Valida parâmetros de consulta para GET /api/integrations/postzen/analytics/."""
-    accountId = serializers.CharField(required=False, allow_blank=True, max_length=128)
-    postId = serializers.CharField(required=False, allow_blank=True, max_length=128)
-    fromDate = serializers.CharField(required=False, allow_blank=True, max_length=64)
-    toDate = serializers.CharField(required=False, allow_blank=True, max_length=64)
-    page = serializers.IntegerField(required=False, min_value=1, default=1)
-    limit = serializers.IntegerField(required=False, min_value=1, max_value=100, default=20)
-    sortBy = serializers.CharField(required=False, allow_blank=True, max_length=64)
-    order = serializers.ChoiceField(required=False, choices=['asc', 'desc'], allow_blank=True)
-    includeInsights = serializers.BooleanField(required=False, default=True)
-    refresh = serializers.BooleanField(required=False, default=False)
-
-
-class PostZenFollowersQuerySerializer(serializers.Serializer):
-    """Valida parâmetros de consulta para GET /api/integrations/postzen/followers/."""
-    accountId = serializers.CharField(required=False, allow_blank=True, max_length=128)
-    fromDate = serializers.CharField(required=False, allow_blank=True, max_length=64)
-    toDate = serializers.CharField(required=False, allow_blank=True, max_length=64)
-    granularity = serializers.ChoiceField(
+class TikTokInvestigationCreateSerializer(serializers.Serializer):
+    """Valida parâmetros de entrada para POST /api/tiktok/investigations/."""
+    input = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+    usernameOrUrl = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+    mode = serializers.ChoiceField(
         required=False,
-        choices=['daily', 'weekly', 'monthly', 'day', 'week', 'month'],
-        allow_blank=True
+        choices=['auto', 'profile', 'video'],
+        default='auto',
     )
-    refresh = serializers.BooleanField(required=False, default=False)
-
-
-class PostZenCommentsQuerySerializer(serializers.Serializer):
-    """Valida parâmetros de consulta para GET /api/integrations/postzen/comments/."""
-    accountId = serializers.CharField(required=False, allow_blank=True, max_length=128)
-    postId = serializers.CharField(required=False, allow_blank=True, max_length=128)
-    page = serializers.IntegerField(required=False, min_value=1, default=1)
-    limit = serializers.IntegerField(required=False, min_value=1, max_value=100, default=20)
-    cursor = serializers.CharField(required=False, allow_blank=True, max_length=256)
-    refresh = serializers.BooleanField(required=False, default=False)
-
-
-class PostZenConnectUrlQuerySerializer(serializers.Serializer):
-    """Valida parâmetros para GET /api/integrations/postzen/connect/url/."""
-    profileId = serializers.CharField(required=False, allow_blank=True, max_length=128)
-    accountId = serializers.CharField(required=False, allow_blank=True, max_length=128)
-    redirectUrl = serializers.URLField(required=False, allow_blank=True, max_length=512)
-
-
+    videoLimit = serializers.IntegerField(required=False, min_value=1, max_value=30)
+    manualTranscript = serializers.CharField(required=False, allow_blank=True, max_length=10000)
+    asyncMode = serializers.BooleanField(required=False, default=True)
+    includeFactCheck = serializers.BooleanField(required=False, default=True)
+    useCache = serializers.BooleanField(required=False, default=True)

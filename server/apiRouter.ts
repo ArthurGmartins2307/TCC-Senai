@@ -1,22 +1,19 @@
 /**
- * Fato ou Farsa - Roteador Central de APIs (Plataforma TikTok via PostZen)
- * Gerencia as rotas /api/status, /api/tiktok/profile, /api/verify-claims, /api/analyze e /api/integrations/postzen/*
+ * Fato ou Farsa - Roteador Central de APIs (Plataforma TikTok via Apify)
+ * Gerencia /api/status, /api/integrations/apify/status, /api/tiktok/investigations,
+ * /api/tiktok/profile, /api/verify-claims e /api/analyze.
  */
 
 import { handleAiAnalysis } from './analyzeHandler.ts';
 import { fetchTikTokData } from './tiktokService.ts';
 import { verifyClaimsFromText } from './factCheckService.ts';
 import {
-  PostZenApiError,
-  getPostZenConfigStatus,
-  listPostZenProfiles,
-  createTikTokConnectUrl,
-  handleTikTokConnectCallback,
-  listConnectedTikTokAccounts,
-  fetchTikTokAnalytics,
-  fetchTikTokFollowerStats,
-  fetchTikTokComments,
-} from './postzenService.ts';
+  ApifyApiError,
+  getApifyConfigStatus,
+  startTikTokInvestigation,
+  getTikTokInvestigationStatus,
+  runTikTokInvestigation,
+} from './apifyService.ts';
 
 function normalizePath(rawPath: string): string {
   if (rawPath.length > 1 && rawPath.endsWith('/')) {
@@ -36,8 +33,8 @@ export interface ApiDispatchResult {
   redirectTo?: string;
 }
 
-function handlePostZenError(err: any): ApiDispatchResult {
-  if (err instanceof PostZenApiError) {
+function handleApifyError(err: any): ApiDispatchResult {
+  if (err instanceof ApifyApiError) {
     return { status: err.statusCode, data: err.toJSON() };
   }
   return {
@@ -45,9 +42,76 @@ function handlePostZenError(err: any): ApiDispatchResult {
     data: {
       error: true,
       errorCode: 'service_unavailable',
-      message: err?.message || 'Erro interno ao consultar a integração PostZen.',
+      message: err?.message || 'Erro interno ao consultar a integração Apify.',
     },
   };
+}
+
+async function enrichCompletedInvestigation(
+  payload: Record<string, any>,
+  includeFactCheck: boolean
+): Promise<Record<string, any>> {
+  if (payload.status !== 'SUCCEEDED' || !payload.result) {
+    return payload;
+  }
+
+  const collected = payload.result;
+  const posts = Array.isArray(collected.posts) ? collected.posts : [];
+  const profile = collected.profile || {};
+
+  if (includeFactCheck) {
+    const combinedText = posts
+      .slice(0, 3)
+      .map((p: any) => p.transcript || p.caption || '')
+      .filter(Boolean)
+      .join('\n')
+      .trim() || String(profile.biography || '').trim();
+
+    if (combinedText) {
+      payload.factCheck = await verifyClaimsFromText({
+        caption: combinedText,
+        topic: profile.category || 'Geral',
+        profileName: profile.username,
+      });
+    }
+
+    const stats = payload.statistics || (() => {
+      const views = posts
+        .map((p: any) => p?.viewsCount)
+        .filter((v: any) => typeof v === 'number' && Number.isFinite(v));
+      const likes = posts
+        .map((p: any) => p?.likesCount)
+        .filter((v: any) => typeof v === 'number' && Number.isFinite(v));
+      const totalViews = views.reduce((a: number, b: number) => a + b, 0);
+      const totalLikes = likes.reduce((a: number, b: number) => a + b, 0);
+      const sorted = [...views].sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      const medianViews =
+        sorted.length === 0
+          ? null
+          : sorted.length % 2 !== 0
+            ? sorted[mid]
+            : (sorted[mid - 1] + sorted[mid]) / 2;
+      return {
+        totalPostsAnalyzed: posts.length,
+        postsWithMetricsCount: views.length,
+        avgViews: views.length > 0 ? totalViews / views.length : null,
+        medianViews,
+        likesToViewsRatio: totalViews > 0 ? (totalLikes / totalViews) * 100 : null,
+        outlierCount: posts.filter((p: any) => p?.isOutlier).length,
+        suspiciousEngagementScore: 0,
+      };
+    })();
+
+    payload.statistics = stats;
+    payload.aiAnalysis = await handleAiAnalysis({
+      profile,
+      posts,
+      statistics: stats,
+    });
+  }
+
+  return payload;
 }
 
 export async function dispatchApiRoute(
@@ -55,66 +119,177 @@ export async function dispatchApiRoute(
   method: string,
   body: any,
   query: Record<string, string>,
-  context: ApiDispatchContext = {}
+  _context: ApiDispatchContext = {}
 ): Promise<ApiDispatchResult> {
   const path = normalizePath(rawPath);
 
   // 1. GET /api/status
   if (path === '/api/status' && method === 'GET') {
     const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY);
-    const postzenStatus = getPostZenConfigStatus();
-    const hasPostZen = Boolean(postzenStatus.configured);
+    const apifyStatus = getApifyConfigStatus();
+    const hasApify = Boolean(apifyStatus.configured);
 
     return {
       status: 200,
       data: {
         system: 'Fato ou Farsa API Gateway',
-        version: '3.0.0',
+        version: '5.0.0',
         platform: 'TikTok',
         environment: process.env.NODE_ENV || 'development',
         gemini: {
           configured: hasGeminiKey,
-          model: 'gemini-3.8-flash',
+          model: 'gemini-4-hydrogen',
           searchGroundingSupported: true,
           mode: hasGeminiKey ? 'active' : 'deterministic_fallback',
         },
         tiktok: {
-          configured: hasPostZen,
-          provider: 'PostZen',
+          configured: hasApify,
+          provider: 'Apify',
           exclusiveProvider: true,
-          mode: hasPostZen ? 'postzen_api' : 'sandbox_curated',
-          apiVersion: 'PostZen v1',
-          oauthConnectEndpoint: '/api/integrations/postzen/connect/url/',
+          mode: hasApify ? 'apify_api' : 'awaiting_apify_configuration',
+          apiVersion: 'Apify API v2',
+          investigationEndpoint: '/api/tiktok/investigations/',
+          statusEndpoint: '/api/integrations/apify/status/',
+          dynamicProfilesAndVideos: true,
         },
         factCheckEngine: {
           status: 'online',
           sourcesCount: 8,
           regulatoryAgencies: ['ANVISA', 'CFM', 'SBD', 'CVM', 'Banco Central'],
-          factCheckingPartners: ['Agência Lupa', 'Aos Fatos', 'Projeto Comprova', 'G1 Fato ou Fake', 'Estadão Verifica'],
+          factCheckingPartners: [
+            'Agência Lupa',
+            'Aos Fatos',
+            'Projeto Comprova',
+            'G1 Fato ou Fake',
+            'Estadão Verifica',
+          ],
         },
-        postzen: postzenStatus,
+        apify: apifyStatus,
       },
     };
   }
 
-  // 2. POST /api/tiktok/profile
-  if ((path === '/api/tiktok/profile' || path === '/api/instagram/profile') && method === 'POST') {
-    const usernameOrUrl = body?.usernameOrUrl || body?.username || query?.usernameOrUrl || query?.username;
-    if (!usernameOrUrl && !body?.manualTranscript) {
-      return {
-        status: 400,
-        data: { error: 'O link de vídeo do TikTok, @usuário ou transcrição manual é obrigatório.' },
-      };
-    }
-    const manualTranscript = body?.manualTranscript;
-    const result = await fetchTikTokData(usernameOrUrl || '@video_tiktok', manualTranscript);
+  // 2. GET /api/integrations/apify/status
+  if (path === '/api/integrations/apify/status' && method === 'GET') {
     return {
       status: 200,
-      data: result,
+      data: getApifyConfigStatus(),
     };
   }
 
-  // 3. POST /api/verify-claims
+  // 3. POST /api/tiktok/investigations (Inicia investigação dinâmica assíncrona ou síncrona via Apify)
+  if (path === '/api/tiktok/investigations' && method === 'POST') {
+    const targetInput = String(body?.input || body?.usernameOrUrl || body?.username || '').trim();
+    const mode = (body?.mode === 'profile' || body?.mode === 'video' ? body.mode : 'auto') as
+      | 'auto'
+      | 'profile'
+      | 'video';
+    const videoLimit = body?.videoLimit;
+    const manualTranscript = body?.manualTranscript;
+    const asyncMode = body?.asyncMode !== false;
+    const includeFactCheck = body?.includeFactCheck !== false;
+    const useCache = body?.useCache !== false;
+
+    if (!targetInput && !manualTranscript) {
+      return {
+        status: 400,
+        data: {
+          error: true,
+          errorCode: 'invalid_tiktok_input',
+          message: 'Informe um @usuário, URL de perfil ou URL de vídeo do TikTok.',
+        },
+      };
+    }
+
+    try {
+      if (asyncMode && targetInput) {
+        const started = await startTikTokInvestigation({
+          input: targetInput,
+          mode,
+          videoLimit,
+          manualTranscript,
+          useCache,
+        });
+        const enriched = await enrichCompletedInvestigation(started, includeFactCheck);
+        return { status: 200, data: enriched };
+      }
+
+      const collected = targetInput
+        ? await runTikTokInvestigation({
+            input: targetInput,
+            mode,
+            videoLimit,
+            manualTranscript,
+            useCache,
+          })
+        : await fetchTikTokData('@conteudo_manual', manualTranscript, { mode });
+
+      const payload: Record<string, any> = {
+        runId: collected.runId,
+        status: 'SUCCEEDED',
+        stage: 'preparing_report',
+        stageLabel: 'Preparando relatório final',
+        mode: collected.mode || mode,
+        result: collected,
+      };
+      const enriched = await enrichCompletedInvestigation(payload, includeFactCheck);
+      return { status: 200, data: enriched };
+    } catch (err) {
+      return handleApifyError(err);
+    }
+  }
+
+  // 4. GET /api/tiktok/investigations/:runId (Polling de execução Apify)
+  if (path.startsWith('/api/tiktok/investigations/') && method === 'GET') {
+    const runId = decodeURIComponent(path.replace('/api/tiktok/investigations/', '')).trim();
+    if (!runId) {
+      return {
+        status: 400,
+        data: { error: true, errorCode: 'bad_request', message: 'Identificador runId ausente.' },
+      };
+    }
+
+    const includeFactCheck = !['0', 'false'].includes(String(query?.includeFactCheck || '').toLowerCase());
+    try {
+      const statusPayload = await getTikTokInvestigationStatus(runId);
+      const enriched = await enrichCompletedInvestigation(statusPayload, includeFactCheck);
+      return { status: 200, data: enriched };
+    } catch (err) {
+      return handleApifyError(err);
+    }
+  }
+
+  // 5. POST /api/tiktok/profile
+  if (path === '/api/tiktok/profile' && method === 'POST') {
+    const usernameOrUrl =
+      body?.usernameOrUrl || body?.username || body?.input || query?.usernameOrUrl || query?.username;
+    const manualTranscript = body?.manualTranscript;
+    const mode = body?.mode === 'profile' || body?.mode === 'video' ? body.mode : 'auto';
+    const videoLimit = body?.videoLimit;
+
+    if (!usernameOrUrl && !manualTranscript) {
+      return {
+        status: 400,
+        data: {
+          error: true,
+          errorCode: 'invalid_tiktok_input',
+          message: 'O link de vídeo, URL de perfil, @usuário ou transcrição manual é obrigatório.',
+        },
+      };
+    }
+
+    try {
+      const result = await fetchTikTokData(usernameOrUrl || '@conteudo_manual', manualTranscript, {
+        mode,
+        videoLimit,
+      });
+      return { status: 200, data: result };
+    } catch (err) {
+      return handleApifyError(err);
+    }
+  }
+
+  // 6. POST /api/verify-claims
   if (path === '/api/verify-claims' && method === 'POST') {
     const caption = body?.caption || body?.text || body?.transcript;
     if (!caption) {
@@ -126,210 +301,45 @@ export async function dispatchApiRoute(
     const topic = body?.topic || 'Geral';
     const profileName = body?.profileName;
     const result = await verifyClaimsFromText({ caption, topic, profileName });
+    if (result.aiAvailable === false) {
+      return {
+        status: result.httpStatus || 503,
+        data: {
+          error: true,
+          errorCode: result.errorCode || 'gemini_unavailable',
+          message:
+            result.errorMessage ||
+            'A verificação factual por Inteligência Artificial (Gemini) não pôde ser concluída.',
+          ...result,
+        },
+      };
+    }
     return {
       status: 200,
       data: result,
     };
   }
 
-  // 4. POST /api/analyze (Análise forense completa de perfil / vídeo)
+  // 7. POST /api/analyze
   if (path === '/api/analyze' && method === 'POST') {
     const result = await handleAiAnalysis(body);
+    if (result.aiAvailable === false) {
+      return {
+        status: result.httpStatus || 503,
+        data: {
+          error: true,
+          errorCode: result.errorCode || 'gemini_unavailable',
+          message:
+            result.errorMessage ||
+            'A análise por Inteligência Artificial (Gemini) não pôde ser concluída.',
+          ...result,
+        },
+      };
+    }
     return {
       status: 200,
       data: result,
     };
-  }
-
-  // 5. Rotas PostZen (Provedor Exclusivo para Contas TikTok Autorizadas)
-  if (path === '/api/integrations/postzen/status' && method === 'GET') {
-    return {
-      status: 200,
-      data: getPostZenConfigStatus(),
-    };
-  }
-
-  if (path === '/api/integrations/postzen/profiles' && method === 'GET') {
-    const refresh = ['1', 'true', 'yes'].includes(String(query?.refresh || '').toLowerCase());
-    try {
-      const data = await listPostZenProfiles(undefined, !refresh);
-      return { status: 200, data };
-    } catch (err) {
-      return handlePostZenError(err);
-    }
-  }
-
-  if (
-    (path === '/api/integrations/postzen/connect' || path === '/api/integrations/postzen/connect/url') &&
-    method === 'GET'
-  ) {
-    const fallbackOrigin = String(context.origin || process.env.APP_URL || 'http://localhost:3000').replace(/\/+$/, '');
-    const requestedRedirectUrl = String(query?.redirectUrl || '').trim();
-    const redirectUrl = requestedRedirectUrl || `${fallbackOrigin}/api/integrations/postzen/connect/callback/`;
-
-    try {
-      const data = await createTikTokConnectUrl({
-        profileId: query?.profileId || undefined,
-        accountId: query?.accountId || undefined,
-        redirectUrl,
-      });
-      return { status: 200, data };
-    } catch (err) {
-      return handlePostZenError(err);
-    }
-  }
-
-  if (path === '/api/integrations/postzen/connect/callback' && method === 'GET') {
-    let result: Record<string, any>;
-    try {
-      result = await handleTikTokConnectCallback(query || {});
-    } catch (err: any) {
-      if (err instanceof PostZenApiError) {
-        result = {
-          success: false,
-          statusCode: err.statusCode,
-          errorCode: err.code,
-          message: err.message,
-        };
-      } else {
-        result = {
-          success: false,
-          statusCode: 500,
-          errorCode: 'service_unavailable',
-          message: err?.message || 'Erro ao concluir o callback OAuth do PostZen.',
-        };
-      }
-    }
-
-    const wantsJson =
-      String(query?.format || '').toLowerCase() === 'json' ||
-      String(context.acceptHeader || '').toLowerCase().includes('application/json');
-
-    if (wantsJson) {
-      return {
-        status: Number(result.statusCode || 200),
-        data: result,
-      };
-    }
-
-    const params = new URLSearchParams();
-    params.set('postzen_connect', result.success ? 'success' : 'error');
-    if (result.errorCode) params.set('errorCode', String(result.errorCode));
-    if (result.message) params.set('message', String(result.message));
-    if (result.username) params.set('username', String(result.username));
-    if (result.tiktokAccountsCount !== undefined) {
-      params.set('accountsCount', String(result.tiktokAccountsCount));
-    }
-
-    return {
-      status: 302,
-      data: result,
-      redirectTo: `/?${params.toString()}`,
-    };
-  }
-
-  if (path === '/api/integrations/postzen/accounts' && method === 'GET') {
-    const refresh = ['1', 'true', 'yes'].includes(String(query?.refresh || '').toLowerCase());
-    try {
-      const data = await listConnectedTikTokAccounts(undefined, !refresh);
-      return { status: 200, data };
-    } catch (err) {
-      return handlePostZenError(err);
-    }
-  }
-
-  if (path === '/api/integrations/postzen/analytics' && method === 'GET') {
-    const refresh = ['1', 'true', 'yes'].includes(String(query?.refresh || '').toLowerCase());
-    const includeInsights = query?.includeInsights !== 'false';
-    const page = query?.page ? parseInt(query.page, 10) : 1;
-    const limit = query?.limit ? parseInt(query.limit, 10) : 20;
-
-    if (Number.isNaN(page) || page < 1 || Number.isNaN(limit) || limit < 1 || limit > 100) {
-      return {
-        status: 400,
-        data: {
-          error: true,
-          errorCode: 'bad_request',
-          message: 'Parâmetros page/limit inválidos para analytics do PostZen.',
-        },
-      };
-    }
-
-    if (query?.order && query.order !== 'asc' && query.order !== 'desc') {
-      return {
-        status: 400,
-        data: {
-          error: true,
-          errorCode: 'bad_request',
-          message: 'Parâmetro order deve ser "asc" ou "desc".',
-        },
-      };
-    }
-
-    try {
-      const data = await fetchTikTokAnalytics({
-        accountId: query?.accountId || undefined,
-        postId: query?.postId || undefined,
-        fromDate: query?.fromDate || undefined,
-        toDate: query?.toDate || undefined,
-        page,
-        limit,
-        sortBy: query?.sortBy || undefined,
-        order: (query?.order as 'asc' | 'desc' | undefined) || undefined,
-        includeInsights,
-        refresh,
-      });
-      return { status: 200, data };
-    } catch (err) {
-      return handlePostZenError(err);
-    }
-  }
-
-  if (path === '/api/integrations/postzen/followers' && method === 'GET') {
-    const refresh = ['1', 'true', 'yes'].includes(String(query?.refresh || '').toLowerCase());
-    try {
-      const data = await fetchTikTokFollowerStats({
-        accountId: query?.accountId || undefined,
-        fromDate: query?.fromDate || undefined,
-        toDate: query?.toDate || undefined,
-        granularity: query?.granularity || undefined,
-        refresh,
-      });
-      return { status: 200, data };
-    } catch (err) {
-      return handlePostZenError(err);
-    }
-  }
-
-  if (path === '/api/integrations/postzen/comments' && method === 'GET') {
-    const refresh = ['1', 'true', 'yes'].includes(String(query?.refresh || '').toLowerCase());
-    const page = query?.page ? parseInt(query.page, 10) : 1;
-    const limit = query?.limit ? parseInt(query.limit, 10) : 20;
-
-    if (Number.isNaN(page) || page < 1 || Number.isNaN(limit) || limit < 1 || limit > 100) {
-      return {
-        status: 400,
-        data: {
-          error: true,
-          errorCode: 'bad_request',
-          message: 'Parâmetros page/limit inválidos para comentários do PostZen.',
-        },
-      };
-    }
-
-    try {
-      const data = await fetchTikTokComments({
-        accountId: query?.accountId || undefined,
-        postId: query?.postId || undefined,
-        page,
-        limit,
-        cursor: query?.cursor || undefined,
-        refresh,
-      });
-      return { status: 200, data };
-    } catch (err) {
-      return handlePostZenError(err);
-    }
   }
 
   return {
@@ -337,4 +347,3 @@ export async function dispatchApiRoute(
     data: { error: `Rota API não encontrada: ${method} ${path}` },
   };
 }
-

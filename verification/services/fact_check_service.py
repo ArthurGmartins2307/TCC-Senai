@@ -156,7 +156,7 @@ def verify_claims_with_gemini(caption_or_transcript: str, topic: str = "Geral", 
         raise ValueError("O texto para verificação factual não pode estar vazio.")
 
     api_key = getattr(settings, 'GEMINI_API_KEY', '')
-    gemini_model = getattr(settings, 'GEMINI_MODEL', 'gemini-2.5-flash')
+    gemini_model = getattr(settings, 'GEMINI_MODEL', 'gemini-4-hydrogen')
 
     if api_key and not api_key.startswith('SUA_CHAVE'):
         try:

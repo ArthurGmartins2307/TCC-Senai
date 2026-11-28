@@ -1,6 +1,7 @@
 /**
  * Fato ou Farsa - Aplicação Principal de Verificação de Conteúdos do TikTok
- * Arquitetura voltada para funcionalidade, clareza, simplicidade e rigor analítico.
+ * Arquitetura dinâmica baseada exclusivamente no Apify para coleta pública TikTok
+ * e Google Gemini + Search Grounding para verificação factual.
  */
 
 import React, { useState, useEffect } from 'react';
@@ -9,11 +10,16 @@ import {
   InvestigationReport,
   TikTokProfile,
   TikTokVideo,
-  PostZenOAuthCallbackBanner,
+  InvestigationMode,
+  InvestigationProgressState,
 } from './types';
 import { calculateStatisticalSummary } from './utils/statistics';
 import { DEMO_DATASETS } from './data/mockProfiles';
-import { requestAiAnalysis, fetchTikTokProfileData } from './services/geminiService';
+import {
+  requestAiAnalysis,
+  investigateTikTokWithProgress,
+  ApiClientError,
+} from './services/geminiService';
 import { AppNavbar } from './components/layout/AppNavbar';
 import { HomeSimpleView } from './components/home/HomeSimpleView';
 import { DashboardView } from './components/dashboard/DashboardView';
@@ -50,10 +56,8 @@ const DEFAULT_THEME_CONFIG: ThemeConfig = {
 };
 
 export default function App() {
-  // Visualização ativa: 'home', 'dashboard', 'terms' ou 'privacy'
   const [currentView, setCurrentView] = useState<AppView>(getInitialView);
 
-  // Configuração de tema e acessibilidade
   const [themeConfig, setThemeConfig] = useState<ThemeConfig>(() => {
     try {
       const saved = localStorage.getItem('fatooufarsa_theme_config');
@@ -69,41 +73,16 @@ export default function App() {
   const [isNewAnalysisOpen, setIsNewAnalysisOpen] = useState(false);
   const [isDirectFactCheckOpen, setIsDirectFactCheckOpen] = useState(false);
   const [isApiModalOpen, setIsApiModalOpen] = useState(false);
-  const [apiModalTab, setApiModalTab] = useState<'status' | 'postzen'>('status');
-  const [postzenOAuthBanner, setPostzenOAuthBanner] = useState<PostZenOAuthCallbackBanner | null>(null);
+  const [apiModalTab, setApiModalTab] = useState<'status' | 'apify' | 'tutorial' | 'tiktok_rules' | 'django_mvp'>('status');
 
-  // Caso demo ativo
+  // Caso demo selecionado apenas quando usuário clica explicitamente nos presets didáticos
   const [selectedDemoId, setSelectedDemoId] = useState<string>('saude_vital');
 
-  // Detectar retorno do callback OAuth do PostZen na URL
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const statusParam = params.get('postzen_connect');
-    if (statusParam === 'success' || statusParam === 'error') {
-      const accountsCountRaw = params.get('accountsCount');
-      setPostzenOAuthBanner({
-        status: statusParam,
-        errorCode: params.get('errorCode') || undefined,
-        message: params.get('message') || undefined,
-        username: params.get('username') || undefined,
-        accountsCount: accountsCountRaw ? Number(accountsCountRaw) : undefined,
-      });
-      setApiModalTab('postzen');
-      setIsApiModalOpen(true);
+  // Estado de investigação em andamento e erros honestos
+  const [isLoadingAi, setIsLoadingAi] = useState(false);
+  const [loadingProgress, setLoadingProgress] = useState<InvestigationProgressState | null>(null);
+  const [analysisError, setAnalysisError] = useState<{ message: string; errorCode?: string } | null>(null);
 
-      params.delete('postzen_connect');
-      params.delete('errorCode');
-      params.delete('message');
-      params.delete('username');
-      params.delete('accountsCount');
-      const remaining = params.toString();
-      const cleanUrl = `${window.location.pathname || '/'}${remaining ? `?${remaining}` : ''}`;
-      window.history.replaceState(null, '', cleanUrl);
-    }
-  }, []);
-
-  // Relatório ativo inicial
   const [activeReport, setActiveReport] = useState<InvestigationReport>(() => {
     const demo = DEMO_DATASETS['saude_vital'];
     const stats = calculateStatisticalSummary(demo.posts);
@@ -119,7 +98,6 @@ export default function App() {
     };
   });
 
-  // Histórico salvo
   const [historyReports, setHistoryReports] = useState<InvestigationReport[]>(() => {
     try {
       const saved = localStorage.getItem('fatooufarsa_history');
@@ -129,17 +107,12 @@ export default function App() {
     }
   });
 
-  // Estado de carregamento da IA
-  const [isLoadingAi, setIsLoadingAi] = useState(false);
-
-  // Sincronizar tema no DOM
   useEffect(() => {
     try {
       localStorage.setItem('fatooufarsa_theme_config', JSON.stringify(themeConfig));
       const isDark =
         themeConfig.mode === 'dark' ||
-        (themeConfig.mode === 'auto' &&
-          window.matchMedia('(prefers-color-scheme: dark)').matches);
+        (themeConfig.mode === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
 
       if (isDark) {
         document.documentElement.classList.remove('light');
@@ -153,7 +126,6 @@ export default function App() {
     }
   }, [themeConfig]);
 
-  // Navegação entre rotas com pushState
   const navigateTo = (view: AppView) => {
     setCurrentView(view);
     const targetPath = view === 'terms' ? '/terms' : view === 'privacy' ? '/privacy' : '/';
@@ -165,7 +137,6 @@ export default function App() {
     }
   };
 
-  // Sincronizar rota do navegador com popstate
   useEffect(() => {
     const handlePopState = () => {
       const path = window.location.pathname.toLowerCase();
@@ -185,10 +156,9 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [currentView]);
 
-  // Salvar no histórico
   const saveToHistory = (report: InvestigationReport) => {
     setHistoryReports((prev) => {
-      const filtered = prev.filter((r) => r.profile.username !== report.profile.username);
+      const filtered = prev.filter((r) => r.id !== report.id && r.profile.username !== report.profile.username);
       const updated = [report, ...filtered].slice(0, 15);
       try {
         localStorage.setItem('fatooufarsa_history', JSON.stringify(updated));
@@ -199,8 +169,9 @@ export default function App() {
     });
   };
 
-  // Carregar cenário de demonstração
+  // Carregar cenário de demonstração somente quando acionado explicitamente
   const handleSelectDemoScenario = (demoId: string) => {
+    setAnalysisError(null);
     const demo = DEMO_DATASETS[demoId] || DEMO_DATASETS['saude_vital'];
     setSelectedDemoId(demoId);
     const stats = calculateStatisticalSummary(demo.posts);
@@ -220,52 +191,32 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Iniciar análise de vídeo ou perfil do TikTok
-  const handlePerformAnalysis = async (input: string, manualTranscript?: string) => {
-    let clean = input.trim();
-
-    // Normalização de URL do TikTok se fornecida
-    if (clean.includes('tiktok.com/')) {
-      try {
-        const url = new URL(clean.startsWith('http') ? clean : `https://${clean}`);
-        const parts = url.pathname.split('/').filter(Boolean);
-        if (parts.length > 0 && parts[0].startsWith('@')) {
-          clean = parts[0];
-        }
-      } catch {
-        // Fallback
-      }
-    }
-
-    clean = clean.replace('@', '').toLowerCase();
-
-    // Mapeamento caso coincida com casos de demonstração
-    if (clean.includes('saude') || clean.includes('vital')) {
-      handleSelectDemoScenario('saude_vital');
-      return;
-    }
-    if (clean.includes('invest') || clean.includes('tech') || clean.includes('pix') || clean.includes('trader')) {
-      handleSelectDemoScenario('tech_investimentos');
-      return;
-    }
-    if (clean.includes('mariana') || clean.includes('nutri') || clean.includes('dra')) {
-      handleSelectDemoScenario('dra_mariana');
-      return;
-    }
-    if (clean.includes('noticia') || clean.includes('urgente') || clean.includes('fato') || clean.includes('plantao')) {
-      handleSelectDemoScenario('noticias_urgente');
-      return;
-    }
-
-    // Perfil arbitrário ou vídeo com transcrição fornecido pelo usuário
+  // Investigação dinâmica sob demanda via Apify (nunca redireciona para contas pré-definidas)
+  const handlePerformAnalysis = async (
+    input: string,
+    manualTranscript?: string,
+    options?: { mode?: InvestigationMode; videoLimit?: number }
+  ) => {
     setIsLoadingAi(true);
+    setAnalysisError(null);
+    setLoadingProgress({
+      stage: 'validating_input',
+      stageLabel: 'Validando URL do TikTok',
+      stepIndex: 1,
+      totalSteps: 7,
+    });
+
+    const resolvedMode: InvestigationMode = options?.mode || 'video';
 
     try {
-      // 1. Consulta dados via provedor exclusivo PostZen (contas autorizadas) ou fallback transparente
-      const tiktokData = await fetchTikTokProfileData(
+      // 1. Coleta dinâmica pública via Apify (ou entrada manual explícita)
+      const tiktokData = await investigateTikTokWithProgress({
         input,
-        manualTranscript
-      );
+        mode: resolvedMode,
+        videoLimit: options?.videoLimit,
+        manualTranscript,
+        onProgress: (p) => setLoadingProgress(p),
+      });
 
       const targetProfile: TikTokProfile = {
         username: tiktokData.profile.username,
@@ -273,6 +224,7 @@ export default function App() {
         avatarUrl: tiktokData.profile.avatarUrl,
         isVerified: tiktokData.profile.isVerified,
         followersCount: tiktokData.profile.followersCount,
+        followersCountAvailable: tiktokData.profile.followersCountAvailable,
         followingCount: tiktokData.profile.followingCount,
         likesReceivedCount: tiktokData.profile.likesReceivedCount,
         videosCount: tiktokData.profile.videosCount,
@@ -289,6 +241,7 @@ export default function App() {
         caption: p.caption,
         transcript: p.transcript,
         soundTitle: p.soundTitle,
+        hashtags: p.hashtags,
         timestamp: p.timestamp,
         formattedDate: p.formattedDate,
         viewsCount: p.viewsCount,
@@ -304,10 +257,31 @@ export default function App() {
         suspicionFlags: p.suspicionFlags,
       }));
 
+      setLoadingProgress({
+        stage: 'extracting_claims',
+        stageLabel: 'Extraindo alegações factuais',
+        stepIndex: 5,
+        totalSteps: 7,
+      });
+
       const stats = calculateStatisticalSummary(targetPosts);
 
-      // 2. Executa a análise pericial com IA (Gemini ou Base Forense Nacional)
+      setLoadingProgress({
+        stage: 'searching_evidence',
+        stageLabel: 'Buscando evidências externas',
+        stepIndex: 6,
+        totalSteps: 7,
+      });
+
+      // 2. Executa avaliação pericial e checagem factual com Gemini + Google Search Grounding
       const aiResult = await requestAiAnalysis(targetProfile, targetPosts, stats);
+
+      setLoadingProgress({
+        stage: 'preparing_report',
+        stageLabel: 'Preparando relatório final',
+        stepIndex: 7,
+        totalSteps: 7,
+      });
 
       const newReport: InvestigationReport = {
         id: `report_${targetProfile.username}_${Date.now()}`,
@@ -316,31 +290,39 @@ export default function App() {
         posts: targetPosts,
         statistics: stats,
         aiAnalysis: aiResult,
-        isDemo: !tiktokData.isLiveApi,
+        isDemo: false,
         dataSource: tiktokData.source,
+        statusMessage: tiktokData.statusMessage,
+        submittedUrl: input,
         submittedTranscript: manualTranscript,
+        investigationMode: tiktokData.mode || resolvedMode,
       };
 
       setActiveReport(newReport);
       saveToHistory(newReport);
-    } catch (err) {
-      console.error('Falha ao processar análise do TikTok:', err);
-    } finally {
-      setIsLoadingAi(false);
       setCurrentView('dashboard');
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err: any) {
+      const msg =
+        err?.message || 'Não foi possível concluir a investigação pública no TikTok via Apify.';
+      const code = err instanceof ApiClientError ? err.errorCode : undefined;
+      setAnalysisError({ message: msg, errorCode: code });
+      if (currentView !== 'home') {
+        setCurrentView('home');
+      }
+    } finally {
+      setIsLoadingAi(false);
+      setLoadingProgress(null);
     }
   };
 
-  // Reavaliar com IA
   const handleRefreshAi = async () => {
     setIsLoadingAi(true);
     try {
       const aiResult = await requestAiAnalysis(
         activeReport.profile,
         activeReport.posts,
-        activeReport.statistics,
-        activeReport.aiAnalysis
+        activeReport.statistics
       );
       const updated = {
         ...activeReport,
@@ -357,13 +339,17 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors">
-      {/* Barra de Navegação Compacta e Funcional Conforme Seção 4 */}
       <AppNavbar
         currentView={currentView}
         onNavigateHome={() => navigateTo('home')}
+        onNavigateTerms={() => navigateTo('terms')}
+        onNavigatePrivacy={() => navigateTo('privacy')}
         onOpenNewAnalysis={() => setIsNewAnalysisOpen(true)}
         onOpenDirectFactCheck={() => setIsDirectFactCheckOpen(true)}
-        onOpenApiModal={() => setIsApiModalOpen(true)}
+        onOpenApiModal={() => {
+          setApiModalTab('status');
+          setIsApiModalOpen(true);
+        }}
         onOpenHistory={() => setIsHistoryOpen(true)}
         historyCount={historyReports.length}
         themeConfig={themeConfig}
@@ -376,7 +362,6 @@ export default function App() {
         onOpenSettings={() => setIsSettingsOpen(true)}
       />
 
-      {/* Conteúdo Principal */}
       <main className="flex-1 flex flex-col">
         {currentView === 'terms' ? (
           <TermsPage onNavigateHome={() => navigateTo('home')} />
@@ -387,9 +372,12 @@ export default function App() {
             onStartAnalysis={handlePerformAnalysis}
             onSelectDemo={handleSelectDemoScenario}
             isLoading={isLoadingAi}
+            loadingProgress={loadingProgress}
+            analysisError={analysisError}
+            onClearError={() => setAnalysisError(null)}
             onOpenDirectFactCheck={() => setIsDirectFactCheckOpen(true)}
             onOpenApiModal={() => {
-              setApiModalTab('status');
+              setApiModalTab('apify');
               setIsApiModalOpen(true);
             }}
           />
@@ -420,7 +408,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Rodapé da Aplicação com Links Legais */}
       <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 py-5 px-4 sm:px-6 text-xs text-slate-500 dark:text-slate-400">
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="flex flex-col sm:flex-row items-center gap-2 text-center sm:text-left">
@@ -428,7 +415,9 @@ export default function App() {
               Fato ou Farsa — Plataforma de Verificação de Conteúdos do TikTok
             </span>
             <span className="hidden sm:inline text-slate-300 dark:text-slate-700">•</span>
-            <span className="text-[11px]">Em conformidade com a LGPD (Lei 13.709/2018) e termos oficiais do TikTok</span>
+            <span className="text-[11px]">
+              Em conformidade com a LGPD (Lei 13.709/2018) e termos oficiais do TikTok
+            </span>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-medium">
@@ -467,7 +456,6 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Modais Globais */}
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
@@ -520,8 +508,6 @@ export default function App() {
         isOpen={isApiModalOpen}
         onClose={() => setIsApiModalOpen(false)}
         initialTab={apiModalTab}
-        oauthResult={postzenOAuthBanner}
-        onDismissOAuthResult={() => setPostzenOAuthBanner(null)}
       />
     </div>
   );

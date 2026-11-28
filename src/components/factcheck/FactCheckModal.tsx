@@ -226,15 +226,15 @@ Fonte: Fato ou Farsa - Auditoria Forense com Base em Evidências
 
           {/* Error State */}
           {error && (
-            <div className="p-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-xl text-xs text-red-800 dark:text-red-300 space-y-2">
+            <div role="alert" className="p-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-xl text-xs text-red-800 dark:text-red-300 space-y-2">
               <div className="flex items-center gap-2 font-bold">
                 <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
-                <span>Ocorreu uma falha na consulta forense</span>
+                <span>A verificação factual por IA (Gemini) não pôde ser concluída</span>
               </div>
-              <p>{error}</p>
+              <p className="leading-relaxed">{error}</p>
               <button
                 onClick={runVerification}
-                className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-red-700 hover:underline cursor-pointer"
+                className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-red-700 dark:text-red-300 hover:underline cursor-pointer"
               >
                 <RefreshCw className="w-3 h-3" /> Tentar novamente
               </button>
