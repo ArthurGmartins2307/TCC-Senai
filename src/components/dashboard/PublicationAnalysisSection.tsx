@@ -84,17 +84,17 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
   const maxLikes = Math.max(...posts.map((p) => p.likesCount || 0), 100);
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-sm space-y-5">
+    <div className="rounded-2xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#141416] p-5 sm:p-6 shadow-sm space-y-5">
       {/* Cabeçalho da Seção */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-150 dark:border-slate-800 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-150 dark:border-neutral-800 pb-4">
         <div>
           <div className="flex items-center gap-2">
             <Video className="h-4 w-4 text-[#003876] dark:text-blue-400" />
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 font-sans">
+            <h3 className="text-base font-bold text-slate-900 dark:text-neutral-100 font-sans">
               Análise de Vídeos do TikTok
             </h3>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-500 dark:text-neutral-400">
             Inspeção individual dos vídeos auditados, transcrições e verificação de desvios métricos.
           </p>
         </div>
@@ -110,9 +110,9 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
 
       {/* Gráfico Focado: Reproduções vs Curtidas no TikTok */}
       {showChart && chronologicalPosts.length > 0 && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 p-4 space-y-3">
+        <div className="rounded-xl border border-slate-200 dark:border-neutral-800 bg-slate-50/60 dark:bg-[#0f0f11] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-slate-700 dark:text-slate-300">
+            <span className="font-semibold text-slate-700 dark:text-neutral-300">
               Dispersão Cronológica: Reproduções (azul) vs Curtidas (verde)
             </span>
             <div className="flex items-center gap-4 text-[11px] font-mono">
@@ -133,7 +133,7 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
 
           {/* Gráfico de Barras Relativas com rolagem horizontal suave em telas estreitas */}
           <div className="overflow-x-auto pb-2 -mx-2 px-2">
-            <div className="h-32 min-w-[460px] sm:min-w-0 flex items-end gap-2 sm:gap-3 pt-4 px-2 border-b border-slate-200 dark:border-slate-800">
+            <div className="h-32 min-w-[460px] sm:min-w-0 flex items-end gap-2 sm:gap-3 pt-4 px-2 border-b border-slate-200 dark:border-neutral-800">
               {chronologicalPosts.map((post, idx) => {
                 const viewHeight = post.viewsCount
                   ? Math.max(12, Math.round((post.viewsCount / maxViews) * 100))
@@ -170,7 +170,7 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
                       />
                     </div>
 
-                    <span className="text-[10px] font-mono text-slate-400 group-hover:text-slate-900 dark:group-hover:text-slate-100 truncate w-full text-center">
+                    <span className="text-[10px] font-mono text-slate-400 dark:text-neutral-500 group-hover:text-slate-900 dark:group-hover:text-neutral-100 truncate w-full text-center">
                       V{idx + 1}
                     </span>
                   </div>
@@ -178,7 +178,7 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
               })}
             </div>
           </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 italic">
+          <p className="text-[11px] text-slate-500 dark:text-neutral-400 italic">
             Dica: Clique em qualquer coluna para abrir a inspeção completa e transcrição do vídeo correspondente.
           </p>
         </div>
@@ -188,13 +188,13 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         {/* Campo de Busca Rápida */}
         <div className="relative flex-1 max-w-sm">
-          <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-neutral-500" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Buscar por termo na legenda ou áudio..."
-            className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#003876]"
+            className="w-full rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-[#0f0f11] pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#003876]"
           />
         </div>
 
@@ -204,8 +204,8 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
             onClick={() => setFilter('all')}
             className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
               filter === 'all'
-                ? 'bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                ? 'bg-slate-800 text-white dark:bg-neutral-100 dark:text-neutral-900'
+                : 'bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 hover:bg-slate-200 dark:hover:bg-neutral-700'
             }`}
           >
             Todos ({posts.length})
@@ -234,15 +234,15 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
       </div>
 
       {/* Dica de rolagem horizontal em telas móveis */}
-      <div className="sm:hidden -mb-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 px-1">
+      <div className="sm:hidden -mb-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-neutral-400 px-1">
         <span>Deslize a tabela para o lado para ver métricas e ações &rarr;</span>
         <span className="font-mono text-[10px]">({sortedPosts.length} vídeos)</span>
       </div>
 
       {/* Tabela de Publicações */}
-      <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-        <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
-          <thead className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider font-mono">
+      <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-neutral-800">
+        <table className="w-full text-left text-xs text-slate-600 dark:text-neutral-300">
+          <thead className="bg-slate-50 dark:bg-[#0f0f11] border-b border-slate-200 dark:border-neutral-800 text-[11px] font-semibold text-slate-700 dark:text-neutral-300 uppercase tracking-wider font-mono">
             <tr>
               <th className="px-3.5 py-2.5">Vídeo / Legenda do TikTok</th>
               <th
@@ -253,7 +253,7 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
                     setSortAsc(false);
                   }
                 }}
-                className="px-3.5 py-2.5 cursor-pointer hover:text-slate-900 dark:hover:text-slate-200"
+                className="px-3.5 py-2.5 cursor-pointer hover:text-slate-900 dark:hover:text-neutral-100"
               >
                 <div className="flex items-center gap-1">
                   <span>Data</span>
@@ -268,7 +268,7 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
                     setSortAsc(false);
                   }
                 }}
-                className="px-3.5 py-2.5 text-right cursor-pointer hover:text-slate-900 dark:hover:text-slate-200"
+                className="px-3.5 py-2.5 text-right cursor-pointer hover:text-slate-900 dark:hover:text-neutral-100"
               >
                 <div className="flex items-center justify-end gap-1">
                   <span>Plays</span>
@@ -283,7 +283,7 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
                     setSortAsc(false);
                   }
                 }}
-                className="px-3.5 py-2.5 text-right cursor-pointer hover:text-slate-900 dark:hover:text-slate-200"
+                className="px-3.5 py-2.5 text-right cursor-pointer hover:text-slate-900 dark:hover:text-neutral-100"
               >
                 <div className="flex items-center justify-end gap-1">
                   <span>Curtidas</span>
@@ -295,7 +295,7 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
               <th className="px-3.5 py-2.5 text-right">Ação</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-150 dark:divide-slate-800/80">
+          <tbody className="divide-y divide-slate-150 dark:divide-neutral-800/80">
             {sortedPosts.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-4 py-8 text-center text-slate-400 italic">
@@ -315,7 +315,7 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
                   <tr
                     key={post.id}
                     onClick={() => onSelectPost(post)}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
+                    className="hover:bg-slate-50 dark:hover:bg-neutral-800/50 transition-colors cursor-pointer"
                   >
                     {/* Vídeo (Thumbnail + Legenda + Som) */}
                     <td className="px-3.5 py-2.5 max-w-xs">
@@ -323,17 +323,17 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
                         <img
                           src={post.thumbnailUrl}
                           alt="Thumbnail"
-                          className="h-10 w-10 rounded-lg object-cover border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shrink-0"
+                          className="h-10 w-10 rounded-lg object-cover border border-slate-200 dark:border-neutral-700 bg-slate-100 dark:bg-neutral-800 shrink-0"
                         />
                         <div className="truncate">
-                          <span className="text-[10px] uppercase font-mono font-bold text-slate-500 dark:text-slate-400 mr-1.5">
+                          <span className="text-[10px] uppercase font-mono font-bold text-slate-500 dark:text-neutral-400 mr-1.5">
                             [TikTok]
                           </span>
-                          <span className="text-xs text-slate-800 dark:text-slate-200 font-medium truncate block">
+                          <span className="text-xs text-slate-800 dark:text-neutral-200 font-medium truncate block">
                             {post.caption}
                           </span>
                           {post.soundTitle && (
-                            <span className="text-[10px] text-slate-400 truncate block">
+                            <span className="text-[10px] text-slate-400 dark:text-neutral-500 truncate block">
                               🎵 {post.soundTitle}
                             </span>
                           )}
@@ -342,7 +342,7 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
                     </td>
 
                     {/* Data */}
-                    <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-[11px] text-slate-500">
+                    <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-[11px] text-slate-500 dark:text-neutral-400">
                       {post.formattedDate}
                     </td>
 
@@ -353,7 +353,7 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
                           {formatNumberBR(post.viewsCount)}
                         </span>
                       ) : (
-                        <span className="text-slate-400 italic text-[11px]">Indisponível</span>
+                        <span className="text-slate-400 dark:text-neutral-500 italic text-[11px]">Indisponível</span>
                       )}
                     </td>
 
@@ -362,7 +362,7 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
                       {post.likesCount !== null ? (
                         formatNumberBR(post.likesCount)
                       ) : (
-                        <span className="text-slate-400 italic text-[11px]">Indisponível</span>
+                        <span className="text-slate-400 dark:text-neutral-500 italic text-[11px]">Indisponível</span>
                       )}
                     </td>
 
@@ -373,11 +373,11 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
                           Discrepância ({formatPercentBR(ratio, 2)})
                         </span>
                       ) : ratio !== null ? (
-                        <span className="inline-flex items-center gap-1 rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-mono text-slate-600 dark:text-slate-400">
+                        <span className="inline-flex items-center gap-1 rounded bg-slate-100 dark:bg-neutral-800 px-2 py-0.5 text-[10px] font-mono text-slate-600 dark:text-neutral-300">
                           Regular ({formatPercentBR(ratio, 1)})
                         </span>
                       ) : (
-                        <span className="text-slate-400 text-[10px] font-mono">Sem taxa</span>
+                        <span className="text-slate-400 dark:text-neutral-500 text-[10px] font-mono">Sem taxa</span>
                       )}
                     </td>
 
@@ -409,7 +409,7 @@ export const PublicationAnalysisSection: React.FC<PublicationAnalysisSectionProp
                         )}
                         <button
                           onClick={() => onSelectPost(post)}
-                          className="inline-flex items-center gap-1 rounded border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                          className="inline-flex items-center gap-1 rounded border border-slate-200 dark:border-neutral-700 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors"
                         >
                           <FileSearch className="h-3 w-3 text-[#003876] dark:text-blue-400" />
                           <span>Detalhes</span>

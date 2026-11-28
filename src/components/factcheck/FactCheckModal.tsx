@@ -111,7 +111,7 @@ export function FactCheckModal({
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800 dark:bg-neutral-800 dark:text-neutral-300 border border-slate-200 dark:border-neutral-700">
             {verdict}
           </span>
         );
@@ -125,7 +125,6 @@ LAUDO DE CHECAGEM FACTUAL - FATO OU FARSA (TIKTOK)
 ==================================================
 Texto / Alegação Auditada: "${result.textAnalyzed}"
 Nível Geral de Risco: ${result.overallRiskLevel.toUpperCase()}
-Motor de Auditoria: ${result.engineUsed}
 Data: ${result.investigatedAt}
 
 ALEGAÇÕES INDIVIDUAIS:
@@ -157,11 +156,11 @@ Fonte: Fato ou Farsa - Auditoria Forense com Base em Evidências
       role="dialog"
       aria-modal="true"
       aria-labelledby="fact-check-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto"
     >
-      <div className="relative w-full max-w-2xl my-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="relative w-full max-w-2xl my-8 bg-white dark:bg-[#141416] border border-slate-200 dark:border-neutral-800 rounded-2xl shadow-2xl dark:shadow-black/60 overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-900/50">
+        <div className="p-5 border-b border-slate-200 dark:border-neutral-800 flex items-center justify-between bg-slate-50 dark:bg-[#0f0f11]">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-900">
               <FileCheck className="w-5 h-5" />
@@ -170,7 +169,7 @@ Fonte: Fato ou Farsa - Auditoria Forense com Base em Evidências
               <h2 id="fact-check-modal-title" className="text-base font-bold text-slate-900 dark:text-white">
                 Checagem Factual com Base em Evidências
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-neutral-400">
                 Auditoria de alegações em vídeos do TikTok com busca fundamentada e fontes oficiais
               </p>
             </div>
@@ -178,7 +177,7 @@ Fonte: Fato ou Farsa - Auditoria Forense com Base em Evidências
           <button
             onClick={onClose}
             aria-label="Fechar"
-            className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="p-1.5 text-slate-400 dark:text-neutral-400 hover:text-slate-600 dark:hover:text-neutral-200 rounded-lg hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -187,15 +186,15 @@ Fonte: Fato ou Farsa - Auditoria Forense com Base em Evidências
         {/* Content */}
         <div className="p-6 overflow-y-auto space-y-6 flex-1">
           {/* Texto / Legenda sob análise */}
-          <div className="bg-slate-50 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider font-mono">
+          <div className="bg-slate-50 dark:bg-[#0f0f11] p-4 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-wider font-mono">
               <span className="flex items-center gap-1.5">
                 <Video className="w-3.5 h-3.5 text-blue-500" />
                 Conteúdo Auditado (TikTok)
               </span>
               {author && <span>Autor: @{author}</span>}
             </div>
-            <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed italic">
+            <p className="text-xs text-slate-800 dark:text-neutral-200 leading-relaxed italic">
               "{textToVerify}"
             </p>
             {postUrl && (
@@ -215,10 +214,10 @@ Fonte: Fato ou Farsa - Auditoria Forense com Base em Evidências
           {loading && (
             <div className="py-12 flex flex-col items-center justify-center space-y-3">
               <div className="w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              <p className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
                 Consultando bases de checagem e órgãos reguladores...
               </p>
-              <p className="text-[11px] text-slate-400 max-w-sm text-center">
+              <p className="text-[11px] text-slate-400 dark:text-neutral-400 max-w-sm text-center">
                 Verificando repositórios da ANVISA, CFM, CVM, Agência Lupa e Projeto Comprova
               </p>
             </div>
@@ -229,7 +228,7 @@ Fonte: Fato ou Farsa - Auditoria Forense com Base em Evidências
             <div role="alert" className="p-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-xl text-xs text-red-800 dark:text-red-300 space-y-2">
               <div className="flex items-center gap-2 font-bold">
                 <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
-                <span>A verificação factual por IA (Gemini) não pôde ser concluída</span>
+                <span>A verificação factual por IA não pôde ser concluída</span>
               </div>
               <p className="leading-relaxed">{error}</p>
               <button
@@ -244,10 +243,10 @@ Fonte: Fato ou Farsa - Auditoria Forense com Base em Evidências
           {/* Result Content */}
           {result && !loading && (
             <div className="space-y-6">
-              {/* Badge de Risco Geral e Motor */}
-              <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-xl">
+              {/* Badge de Risco Geral */}
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-slate-50 dark:bg-[#0f0f11] border border-slate-200 dark:border-neutral-800 rounded-xl">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-600 dark:text-slate-400">Classificação Geral de Risco:</span>
+                  <span className="text-xs font-bold text-slate-600 dark:text-neutral-400">Classificação Geral de Risco:</span>
                   <span
                     className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase ${
                       result.overallRiskLevel === 'critico'
@@ -260,42 +259,42 @@ Fonte: Fato ou Farsa - Auditoria Forense com Base em Evidências
                     {result.overallRiskLevel}
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-500 font-mono flex items-center gap-1">
+                <div className="text-[11px] text-slate-500 dark:text-neutral-400 font-mono flex items-center gap-1">
                   <Sparkles className="w-3 h-3 text-blue-500" />
-                  <span>Motor: {result.engineUsed}</span>
+                  <span>Verificação por Evidências</span>
                 </div>
               </div>
 
               {/* Alegações Decompostas */}
               <div className="space-y-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 font-mono">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400 font-mono">
                   Alegações Extraídas e Vereditos ({result.claims.length})
                 </h3>
 
                 {result.claims.map((claim, idx) => (
                   <div
                     key={claim.id || idx}
-                    className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 space-y-3 shadow-sm"
+                    className="p-4 rounded-xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#0f0f11] space-y-3 shadow-sm"
                   >
                     {/* Header da alegação */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-neutral-800 pb-3">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-mono font-bold text-slate-400">#{idx + 1}</span>
+                        <span className="text-xs font-mono font-bold text-slate-400 dark:text-neutral-500">#{idx + 1}</span>
                         <span className="text-xs font-bold text-slate-900 dark:text-white">
                           "{claim.claimText}"
                         </span>
                       </div>
                       <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
                         {getVerdictBadge(claim.verdict)}
-                        <span className="text-[11px] font-mono text-slate-400">
+                        <span className="text-[11px] font-mono text-slate-400 dark:text-neutral-400">
                           {claim.confidenceScore}% Confiança
                         </span>
                       </div>
                     </div>
 
                     {/* Síntese forense */}
-                    <div className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-slate-900/60 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800">
-                      <p className="font-semibold text-slate-800 dark:text-slate-200 mb-1 flex items-center gap-1.5">
+                    <div className="text-xs text-slate-600 dark:text-neutral-300 leading-relaxed bg-slate-50 dark:bg-[#141416] p-3.5 rounded-lg border border-slate-200 dark:border-neutral-800">
+                      <p className="font-semibold text-slate-800 dark:text-neutral-200 mb-1 flex items-center gap-1.5">
                         <Scale className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                         Síntese de Evidências:
                       </p>
@@ -315,8 +314,8 @@ Fonte: Fato ou Farsa - Auditoria Forense com Base em Evidências
 
                     {/* Fontes consultadas */}
                     {claim.sources.length > 0 && (
-                      <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                        <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                      <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-neutral-800">
+                        <p className="text-[11px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-wider">
                           Fontes Verificadas &amp; Desmentidos
                         </p>
                         <div className="grid grid-cols-1 gap-2">
@@ -326,7 +325,7 @@ Fonte: Fato ou Farsa - Auditoria Forense com Base em Evidências
                               href={source.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-600 bg-white dark:bg-slate-900/40 transition-colors flex items-center justify-between group"
+                              className="p-2.5 rounded-lg border border-slate-200 dark:border-neutral-800 hover:border-blue-400 dark:hover:border-blue-600 bg-white dark:bg-[#141416] transition-colors flex items-center justify-between group"
                             >
                               <div className="flex-1 pr-2">
                                 <div className="flex items-center gap-2">
@@ -343,12 +342,12 @@ Fonte: Fato ou Farsa - Auditoria Forense com Base em Evidências
                                   {source.title}
                                 </p>
                                 {source.quote && (
-                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 italic">
+                                  <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5 italic">
                                     "{source.quote}"
                                   </p>
                                 )}
                               </div>
-                              <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-blue-600 shrink-0" />
+                              <ExternalLink className="w-4 h-4 text-slate-400 dark:text-neutral-500 group-hover:text-blue-600 shrink-0" />
                             </a>
                           ))}
                         </div>
@@ -362,11 +361,11 @@ Fonte: Fato ou Farsa - Auditoria Forense com Base em Evidências
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-900/50">
+        <div className="p-4 border-t border-slate-200 dark:border-neutral-800 flex items-center justify-between bg-slate-50 dark:bg-[#0f0f11]">
           <button
             onClick={copyDossier}
             disabled={!result || loading}
-            className="px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-lg flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+            className="px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-neutral-300 hover:bg-slate-200 dark:hover:bg-neutral-800 rounded-lg flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
           >
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copied ? 'Copiado para Área de Transferência' : 'Copiar Laudo'}</span>

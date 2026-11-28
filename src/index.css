@@ -12,6 +12,7 @@
 
 html.dark {
   color-scheme: dark;
+  background-color: #0b0b0c;
 }
 
 /* Transição suave ao alternar entre tema claro e escuro */

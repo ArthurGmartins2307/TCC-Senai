@@ -44,7 +44,7 @@ export const ProfileOverviewCard: React.FC<ProfileOverviewCardProps> = ({
 }) => {
   const sourceLabel =
     dataSource === 'apify_api'
-      ? 'Apify API (Coleta Pública Sob Demanda)'
+      ? 'Coleta Pública Sob Demanda (TikTok)'
       : dataSource === 'manual_input'
         ? 'Entrada Manual Informada'
         : 'Cenário de Demonstração Didática';
@@ -57,7 +57,7 @@ export const ProfileOverviewCard: React.FC<ProfileOverviewCardProps> = ({
           <div className="flex items-center gap-2">
             <span className="font-semibold">Modo de demonstração — dados simulados do TikTok</span>
             <span className="text-amber-700 dark:text-amber-400">
-              (Cenário ilustrativo separado das coletas reais via Apify)
+              (Cenário ilustrativo separado das coletas reais do TikTok)
             </span>
           </div>
 
@@ -68,7 +68,7 @@ export const ProfileOverviewCard: React.FC<ProfileOverviewCardProps> = ({
             <select
               value={selectedDemoId}
               onChange={(e) => onSelectDemo(e.target.value)}
-              className="rounded-lg border border-amber-300 dark:border-amber-800 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs text-slate-800 dark:text-slate-100 focus:outline-none"
+              className="rounded-lg border border-amber-300 dark:border-amber-800 bg-white dark:bg-[#141416] px-2.5 py-1 text-xs text-slate-800 dark:text-neutral-100 focus:outline-none"
             >
               <option value="saude_vital">Saúde Vital (Alegações Médicas)</option>
               <option value="tech_investimentos">Tech Investimentos (Robô de Pix)</option>
@@ -80,7 +80,7 @@ export const ProfileOverviewCard: React.FC<ProfileOverviewCardProps> = ({
       )}
 
       {/* Cartão de Visão Geral */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#141416] p-5 sm:p-6 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           {/* Foto e Metadados do Perfil */}
           <div className="flex items-start gap-4">
@@ -88,17 +88,17 @@ export const ProfileOverviewCard: React.FC<ProfileOverviewCardProps> = ({
               <img
                 src={profile.avatarUrl}
                 alt={profile.fullName}
-                className="h-16 w-16 sm:h-18 sm:w-18 rounded-2xl object-cover border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shrink-0"
+                className="h-16 w-16 sm:h-18 sm:w-18 rounded-2xl object-cover border border-slate-200 dark:border-neutral-700 bg-slate-100 dark:bg-neutral-800 shrink-0"
               />
             ) : (
-              <div className="h-16 w-16 sm:h-18 sm:w-18 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 shrink-0">
+              <div className="h-16 w-16 sm:h-18 sm:w-18 rounded-2xl border border-slate-200 dark:border-neutral-700 bg-slate-100 dark:bg-neutral-800 flex items-center justify-center text-slate-500 dark:text-neutral-400 shrink-0">
                 <User className="h-7 w-7" />
               </div>
             )}
 
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-neutral-100">
                   {profile.fullName}
                 </h2>
                 {profile.isVerified && (
@@ -110,12 +110,12 @@ export const ProfileOverviewCard: React.FC<ProfileOverviewCardProps> = ({
                     <span>Verificado no TikTok</span>
                   </span>
                 )}
-                <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] text-slate-600 dark:text-slate-400">
+                <span className="rounded-md bg-slate-100 dark:bg-neutral-800 px-2 py-0.5 text-[11px] text-slate-600 dark:text-neutral-300">
                   {profile.category}
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-neutral-400">
                 <span className="font-mono font-medium text-[#003876] dark:text-blue-400">
                   @{profile.username}
                 </span>
@@ -124,18 +124,18 @@ export const ProfileOverviewCard: React.FC<ProfileOverviewCardProps> = ({
                   href={profile.profileUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 hover:underline hover:text-slate-900 dark:hover:text-slate-200"
+                  className="inline-flex items-center gap-1 hover:underline hover:text-slate-900 dark:hover:text-neutral-200"
                 >
                   <span className="truncate max-w-[200px] sm:max-w-xs">{profile.profileUrl}</span>
                   <ExternalLink className="h-3 w-3" />
                 </a>
               </div>
 
-              <p className="text-xs text-slate-600 dark:text-slate-300 pt-0.5 max-w-2xl leading-relaxed">
+              <p className="text-xs text-slate-600 dark:text-neutral-300 pt-0.5 max-w-2xl leading-relaxed">
                 {profile.biography || statusMessage || 'Perfil investigado na plataforma Fato ou Farsa.'}
               </p>
 
-              <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1.5 pt-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+              <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1.5 pt-1.5 text-[11px] text-slate-500 dark:text-neutral-400 font-mono">
                 <span className="inline-flex items-center gap-1 whitespace-nowrap">
                   <Video className="h-3 w-3 shrink-0" />
                   <span>
@@ -158,7 +158,7 @@ export const ProfileOverviewCard: React.FC<ProfileOverviewCardProps> = ({
           </div>
 
           {/* Botões de Ação Responsivos */}
-          <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2 shrink-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-200 dark:border-slate-800 w-full lg:w-auto">
+          <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2 shrink-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-200 dark:border-neutral-800 w-full lg:w-auto">
             <button
               onClick={onNewAnalysis}
               className="w-full sm:w-auto lg:w-full flex items-center justify-center gap-1.5 rounded-xl bg-[#003876] dark:bg-blue-600 hover:bg-[#002D62] dark:hover:bg-blue-500 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors cursor-pointer min-h-[42px] sm:min-h-0 whitespace-nowrap"

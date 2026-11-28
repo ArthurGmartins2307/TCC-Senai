@@ -18,7 +18,6 @@ import {
   User,
   CheckCircle2,
   Loader2,
-  Settings2,
 } from 'lucide-react';
 import { LogoIcon } from '../brand/Logo';
 import { detectTikTokInputKind } from '../../services/geminiService';
@@ -36,7 +35,6 @@ interface HomeSimpleViewProps {
   analysisError?: { message: string; errorCode?: string } | null;
   onClearError?: () => void;
   onOpenDirectFactCheck?: () => void;
-  onOpenApiModal?: () => void;
 }
 
 const TIKTOK_DEMO_PRESETS = [
@@ -76,7 +74,7 @@ const TIKTOK_DEMO_PRESETS = [
 
 const PIPELINE_STEPS = [
   'Validando URL do TikTok',
-  'Iniciando coleta via Apify',
+  'Iniciando coleta pública',
   'Coletando informações públicas',
   'Processando dados coletados',
   'Extraindo alegações factuais',
@@ -92,7 +90,6 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
   analysisError = null,
   onClearError,
   onOpenDirectFactCheck,
-  onOpenApiModal,
 }) => {
   const [mode, setMode] = useState<InvestigationMode>('video');
   const [inputValue, setInputValue] = useState('');
@@ -107,7 +104,6 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
   }, [inputValue]);
 
   const activeErrorMessage = localErrorMsg || analysisError?.message || null;
-  const isConfigMissingError = analysisError?.errorCode === 'missing_api_token';
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -158,33 +154,25 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
           />
         </div>
 
-        <div className="inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-3.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] sm:text-xs font-semibold max-w-full text-center">
-          <span className="text-[#003876] dark:text-[#38bdf8] font-bold">Fato</span>
-          <span className="text-[#F5B800] font-bold">ou</span>
-          <span className="text-[#00A86B] dark:text-[#34d399] font-bold">Farsa</span>
-          <span className="text-slate-300 dark:text-slate-700">•</span>
-          <span className="text-slate-600 dark:text-slate-300 font-medium">Plataforma de Verificação TikTok</span>
-        </div>
-
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-900 dark:text-slate-50 tracking-tight">
+        <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-900 dark:text-neutral-50 tracking-tight">
           Verificação de conteúdo
         </h1>
 
-        <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 max-w-xl mx-auto leading-relaxed">
+        <p className="text-sm sm:text-base text-slate-600 dark:text-neutral-300 max-w-xl mx-auto leading-relaxed">
           Investigue qualquer perfil público ou vídeo individual do TikTok sob demanda com apoio de fontes
           verificáveis e análise contextual.
         </p>
       </div>
 
       {/* Caixa Principal de Entrada */}
-      <div className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-7 shadow-sm transition-colors">
+      <div className="w-full bg-white dark:bg-[#141416] border border-slate-200 dark:border-neutral-800 rounded-2xl p-4 sm:p-7 shadow-sm transition-colors">
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Seletor Explícito dos Dois Modos (Analisar perfil vs Analisar vídeo) */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-1">
             <div
               role="tablist"
               aria-label="Modo de investigação no TikTok"
-              className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 self-start"
+              className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-[#0b0b0c] border border-slate-200 dark:border-neutral-800 self-start"
             >
               <button
                 type="button"
@@ -197,8 +185,8 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
                 }}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   mode === 'profile'
-                    ? 'bg-white dark:bg-slate-800 text-[#003876] dark:text-blue-400 shadow-xs border border-slate-200 dark:border-slate-700'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'bg-white dark:bg-neutral-800 text-[#003876] dark:text-blue-400 shadow-xs border border-slate-200 dark:border-neutral-700'
+                    : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-200'
                 }`}
               >
                 <User className="h-3.5 w-3.5" />
@@ -216,8 +204,8 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
                 }}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   mode === 'video'
-                    ? 'bg-white dark:bg-slate-800 text-[#003876] dark:text-blue-400 shadow-xs border border-slate-200 dark:border-slate-700'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'bg-white dark:bg-neutral-800 text-[#003876] dark:text-blue-400 shadow-xs border border-slate-200 dark:border-neutral-700'
+                    : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-200'
                 }`}
               >
                 <Video className="h-3.5 w-3.5" />
@@ -235,7 +223,7 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="tiktok-investigation-input" className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+            <label htmlFor="tiktok-investigation-input" className="text-xs font-semibold text-slate-700 dark:text-neutral-300 flex items-center gap-1.5">
               {mode === 'profile' ? (
                 <>
                   <User className="h-4 w-4 text-[#003876] dark:text-blue-400" />
@@ -251,7 +239,7 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
 
             {mode === 'profile' && (
               <div className="flex items-center gap-1.5 text-xs">
-                <label htmlFor="profile-video-limit" className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                <label htmlFor="profile-video-limit" className="text-[11px] font-medium text-slate-500 dark:text-neutral-400">
                   Vídeos recentes:
                 </label>
                 <select
@@ -259,7 +247,7 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
                   value={videoLimit}
                   onChange={(e) => setVideoLimit(Number(e.target.value))}
                   disabled={isLoading}
-                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1 text-[11px] font-semibold text-slate-800 dark:text-slate-200 tabular-nums focus:outline-none focus:ring-1 focus:ring-[#003876]"
+                  className="rounded-lg border border-slate-300 dark:border-neutral-700 bg-slate-50 dark:bg-[#0f0f11] px-2 py-1 text-[11px] font-semibold text-slate-800 dark:text-neutral-200 tabular-nums focus:outline-none focus:ring-1 focus:ring-[#003876]"
                 >
                   <option value={5}>5 vídeos</option>
                   <option value={10}>10 vídeos</option>
@@ -272,7 +260,7 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
 
           <div className="flex flex-col sm:flex-row items-stretch gap-2.5">
             <div className="relative flex-1">
-              <Search className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Search className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-neutral-500" />
               <input
                 id="tiktok-investigation-input"
                 type="text"
@@ -287,7 +275,7 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
                     ? 'Digite @usuário ou cole https://www.tiktok.com/@usuário'
                     : 'Cole aqui o link do vídeo que deseja investigar'
                 }
-                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-10 pr-4 py-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#003876] dark:focus:ring-blue-500 focus:border-transparent transition-all"
+                className="w-full rounded-xl border border-slate-300 dark:border-neutral-700 bg-slate-50 dark:bg-[#0f0f11] pl-10 pr-4 py-3 text-sm text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-[#003876] dark:focus:ring-blue-500 focus:border-transparent transition-all"
                 autoFocus
                 disabled={isLoading}
               />
@@ -314,7 +302,7 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
 
           {/* Reconhecimento Automático de Entrada */}
           {detected && detected.valid && !isLoading && (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-neutral-400 bg-slate-50 dark:bg-[#0f0f11] border border-slate-200 dark:border-neutral-800 rounded-lg px-3 py-1.5">
               <span className="flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>
@@ -339,7 +327,7 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
               <div className="flex items-center justify-between text-xs font-semibold text-blue-900 dark:text-blue-200">
                 <span className="flex items-center gap-2">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600 dark:text-blue-400" />
-                  <span>{loadingProgress?.stageLabel || 'Iniciando coleta via Apify'}</span>
+                  <span>{loadingProgress?.stageLabel || 'Iniciando coleta pública'}</span>
                 </span>
                 <span className="font-mono text-[11px] tabular-nums">
                   Etapa {loadingProgress?.stepIndex || 1}/{loadingProgress?.totalSteps || 7}
@@ -355,7 +343,7 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
                       className={`h-1.5 rounded-sm transition-colors ${
                         idx <= activeIdx
                           ? 'bg-[#003876] dark:bg-blue-500'
-                          : 'bg-slate-200 dark:bg-slate-800'
+                          : 'bg-slate-200 dark:bg-neutral-800'
                       }`}
                     />
                   );
@@ -365,17 +353,17 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
           )}
 
           {showManualTranscript && (
-            <div className="mt-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-600 dark:text-slate-300">
+            <div className="mt-3 p-3.5 rounded-xl bg-slate-50 dark:bg-[#0f0f11] border border-slate-200 dark:border-neutral-800 space-y-2">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-600 dark:text-neutral-300">
                 <span>Legenda, transcrição de áudio ou alegação específica:</span>
-                <span className="text-[10px] text-slate-400">Opcional para complementar a coleta</span>
+                <span className="text-[10px] text-slate-400 dark:text-neutral-500">Opcional para complementar a coleta</span>
               </div>
               <textarea
                 value={manualTranscript}
                 onChange={(e) => setManualTranscript(e.target.value)}
                 placeholder="Cole aqui a legenda completa do vídeo, transcrição do áudio ou a afirmação específica que deseja verificar..."
                 rows={3}
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#003876]"
+                className="w-full rounded-lg border border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#141416] p-2.5 text-xs text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#003876]"
               />
             </div>
           )}
@@ -386,18 +374,8 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
                 <span className="leading-relaxed">{activeErrorMessage}</span>
               </div>
-              <div className="flex flex-wrap items-center gap-2 pl-6">
-                {isConfigMissingError && onOpenApiModal && (
-                  <button
-                    type="button"
-                    onClick={onOpenApiModal}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-800 text-[11px] font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40 cursor-pointer"
-                  >
-                    <Settings2 className="h-3 w-3" />
-                    <span>Configurar Apify</span>
-                  </button>
-                )}
-                {!showManualTranscript && (
+              {!showManualTranscript && (
+                <div className="flex flex-wrap items-center gap-2 pl-6">
                   <button
                     type="button"
                     onClick={() => setShowManualTranscript(true)}
@@ -405,24 +383,24 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
                   >
                     Inserir legenda/transcrição manualmente
                   </button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           )}
 
-          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 pt-1 leading-relaxed">
+          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-neutral-400 pt-1 leading-relaxed">
             <strong>Nota informativa:</strong> A análise depende dos dados públicos disponíveis e das evidências
             encontradas. Métricas de alcance não comprovam veracidade nem falsidade.
           </p>
         </form>
 
         {/* Casos de Demonstração Didática */}
-        <div className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800/80">
+        <div className="mt-6 pt-5 border-t border-slate-200 dark:border-neutral-800">
           <div className="flex items-center justify-between mb-2.5">
-            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] font-medium text-slate-500 dark:text-neutral-400">
               Cenários de demonstração didática (exemplos simulados):
             </span>
-            <span className="text-[10px] font-mono text-slate-400">Demonstração</span>
+            <span className="text-[10px] font-mono text-slate-400 dark:text-neutral-500">Demonstração</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -431,13 +409,13 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
                 key={demo.id}
                 type="button"
                 onClick={() => onSelectDemo(demo.id)}
-                className="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 hover:bg-slate-100 dark:hover:bg-slate-800/80 text-left transition-colors group cursor-pointer"
+                className="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 dark:border-neutral-800 bg-slate-50/70 dark:bg-[#0f0f11] hover:bg-slate-100 dark:hover:bg-neutral-800/80 text-left transition-colors group cursor-pointer"
               >
                 <div className="truncate mr-2">
-                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block truncate group-hover:text-[#003876] dark:group-hover:text-blue-400">
+                  <span className="text-xs font-semibold text-slate-800 dark:text-neutral-200 block truncate group-hover:text-[#003876] dark:group-hover:text-blue-400">
                     {demo.handle}
                   </span>
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate">
+                  <span className="text-[10px] text-slate-500 dark:text-neutral-400 block truncate">
                     {demo.category}
                   </span>
                 </div>
@@ -449,7 +427,7 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
           </div>
 
           {onOpenDirectFactCheck && (
-            <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-center">
+            <div className="mt-3 pt-3 border-t border-slate-200 dark:border-neutral-800 flex justify-center">
               <button
                 type="button"
                 onClick={onOpenDirectFactCheck}
@@ -466,32 +444,32 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
 
       {/* Três Pilares Metodológicos Funcionais */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 mt-8 w-full">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800/80 bg-white/60 dark:bg-slate-900/40 p-4 text-left">
+        <div className="rounded-xl border border-slate-200 dark:border-neutral-800 bg-white/60 dark:bg-[#141416] p-4 text-left">
           <div className="flex items-center gap-2 mb-1.5 text-[#003876] dark:text-blue-400">
             <BarChart3 className="h-4 w-4" />
-            <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">Métricas</h3>
+            <h3 className="text-xs font-bold text-slate-900 dark:text-neutral-100">Métricas</h3>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400 leading-snug">
-            Coleta dinâmica via Apify de reproduções, curtidas, comentários, compartilhamentos e salvamentos.
+          <p className="text-xs text-slate-600 dark:text-neutral-400 leading-snug">
+            Coleta dinâmica de reproduções, curtidas, comentários, compartilhamentos e salvamentos públicos.
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800/80 bg-white/60 dark:bg-slate-900/40 p-4 text-left">
+        <div className="rounded-xl border border-slate-200 dark:border-neutral-800 bg-white/60 dark:bg-[#141416] p-4 text-left">
           <div className="flex items-center gap-2 mb-1.5 text-[#F5B800] dark:text-amber-400">
             <SearchCheck className="h-4 w-4" />
-            <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">Investigação</h3>
+            <h3 className="text-xs font-bold text-slate-900 dark:text-neutral-100">Investigação</h3>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400 leading-snug">
+          <p className="text-xs text-slate-600 dark:text-neutral-400 leading-snug">
             Detecção determinística de anomalias estatísticas e checagem de alegações com IA baseada em evidências.
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800/80 bg-white/60 dark:bg-slate-900/40 p-4 text-left">
+        <div className="rounded-xl border border-slate-200 dark:border-neutral-800 bg-white/60 dark:bg-[#141416] p-4 text-left">
           <div className="flex items-center gap-2 mb-1.5 text-[#00A86B] dark:text-emerald-400">
             <FileText className="h-4 w-4" />
-            <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">Relatório</h3>
+            <h3 className="text-xs font-bold text-slate-900 dark:text-neutral-100">Relatório</h3>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400 leading-snug">
+          <p className="text-xs text-slate-600 dark:text-neutral-400 leading-snug">
             Classificações fundamentadas, fontes citadas com URLs e diretrizes oficiais de denúncia no TikTok.
           </p>
         </div>

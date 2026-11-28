@@ -35,32 +35,32 @@ export const TermsPage: React.FC<TermsPageProps> = ({ onNavigateHome }) => {
           <span>Voltar para a página inicial</span>
         </button>
 
-        <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-700">
+        <span className="text-[11px] font-mono text-slate-500 dark:text-neutral-400 bg-slate-100 dark:bg-neutral-800 px-2.5 py-1 rounded-full border border-slate-200 dark:border-neutral-700">
           Última atualização: 10 de novembro de 2026
         </span>
       </div>
 
       {/* Cabeçalho da Página */}
-      <div className="space-y-3 border-b border-slate-200 dark:border-slate-800 pb-6">
+      <div className="space-y-3 border-b border-slate-200 dark:border-neutral-800 pb-6">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-xs font-semibold text-[#003876] dark:text-blue-300">
           <Scale className="w-3.5 h-3.5" />
           <span>Documento Jurídico Oficial</span>
         </div>
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-900 dark:text-slate-50 tracking-tight">
+        <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-900 dark:text-neutral-50 tracking-tight">
           Termos de Uso do Serviço
         </h1>
-        <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-3xl">
+        <p className="text-sm sm:text-base text-slate-600 dark:text-neutral-300 leading-relaxed max-w-3xl">
           Bem-vindo ao <strong>Fato ou Farsa</strong>. Estes Termos de Uso regem o acesso e a utilização de nossa plataforma de auditoria forense e verificação de alegações em vídeos e conteúdos digitais publicados no TikTok.
         </p>
       </div>
 
       {/* Sumário Executivo */}
       <div className="rounded-2xl border border-blue-100 dark:border-blue-950/60 bg-blue-50/50 dark:bg-blue-950/30 p-5 sm:p-6 space-y-3">
-        <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+        <h2 className="text-sm font-bold text-slate-900 dark:text-neutral-100 flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           <span>Princípios Essenciais em Destaque</span>
         </h2>
-        <ul className="text-xs text-slate-700 dark:text-slate-300 space-y-2">
+        <ul className="text-xs text-slate-700 dark:text-neutral-300 space-y-2">
           <li className="flex items-start gap-2">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
             <span><strong>Finalidade Educacional e Acadêmica:</strong> O Fato ou Farsa é uma plataforma de pesquisa científica e checagem de fatos, sem fins lucrativos ou caráter persecutório.</span>
@@ -77,10 +77,10 @@ export const TermsPage: React.FC<TermsPageProps> = ({ onNavigateHome }) => {
       </div>
 
       {/* Seções dos Termos */}
-      <div className="space-y-8 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+      <div className="space-y-8 text-sm text-slate-700 dark:text-neutral-300 leading-relaxed">
         {/* Seção 1 */}
         <section className="space-y-3">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 border-b border-slate-150 dark:border-slate-800 pb-2">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-neutral-100 flex items-center gap-2 border-b border-slate-150 dark:border-neutral-800 pb-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#003876] text-white text-xs font-bold">1</span>
             Objetivo e Natureza da Aplicação
           </h2>
@@ -102,7 +102,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({ onNavigateHome }) => {
 
         {/* Seção 2 */}
         <section className="space-y-3">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 border-b border-slate-150 dark:border-slate-800 pb-2">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-neutral-100 flex items-center gap-2 border-b border-slate-150 dark:border-neutral-800 pb-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#003876] text-white text-xs font-bold">2</span>
             Aceitação dos Termos e Capacidade Jurídica
           </h2>
@@ -116,7 +116,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({ onNavigateHome }) => {
 
         {/* Seção 3 */}
         <section className="space-y-3">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 border-b border-slate-150 dark:border-slate-800 pb-2">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-neutral-100 flex items-center gap-2 border-b border-slate-150 dark:border-neutral-800 pb-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#003876] text-white text-xs font-bold">3</span>
             Uso Aceitável e Responsabilidades do Usuário
           </h2>
@@ -124,21 +124,21 @@ export const TermsPage: React.FC<TermsPageProps> = ({ onNavigateHome }) => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
             <div className="p-3 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/20 space-y-1">
               <span className="font-bold text-rose-700 dark:text-rose-400">Proibição de Assédio e Linchamento</span>
-              <p className="text-slate-600 dark:text-slate-400">É vedado utilizar as análises da plataforma para promover ataques coordenados, perseguição digital (*doxxing*), difamação ou ameaças contra criadores de conteúdo do TikTok.</p>
+              <p className="text-slate-600 dark:text-neutral-400">É vedado utilizar as análises da plataforma para promover ataques coordenados, perseguição digital (*doxxing*), difamação ou ameaças contra criadores de conteúdo do TikTok.</p>
             </div>
             <div className="p-3 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/20 space-y-1">
               <span className="font-bold text-rose-700 dark:text-rose-400">Proibição de Abuso de Infraestrutura</span>
-              <p className="text-slate-600 dark:text-slate-400">É vedado efetuar ataques de negação de serviço (DoS/DDoS), engenharia reversa das APIs de backend ou burlar os limites operacionais do serviço.</p>
+              <p className="text-slate-600 dark:text-neutral-400">É vedado efetuar ataques de negação de serviço (DoS/DDoS), engenharia reversa das APIs de backend ou burlar os limites operacionais do serviço.</p>
             </div>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-500 dark:text-neutral-400">
             O usuário assume integral responsabilidade civil e criminal pelas informações, transcrições e alegações que submeter à análise, respondendo por eventuais danos causados a terceiros na forma da lei (Art. 186 do Código Civil Brasileiro).
           </p>
         </section>
 
         {/* Seção 4 */}
         <section className="space-y-3">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 border-b border-slate-150 dark:border-slate-800 pb-2">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-neutral-100 flex items-center gap-2 border-b border-slate-150 dark:border-neutral-800 pb-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#003876] text-white text-xs font-bold">4</span>
             Limitações Metodológicas e Inteligência Artificial
           </h2>
@@ -160,7 +160,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({ onNavigateHome }) => {
 
         {/* Seção 5 */}
         <section className="space-y-3">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 border-b border-slate-150 dark:border-slate-800 pb-2">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-neutral-100 flex items-center gap-2 border-b border-slate-150 dark:border-neutral-800 pb-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#003876] text-white text-xs font-bold">5</span>
             Propriedade Intelectual e Uso Legítimo (Fair Use)
           </h2>
@@ -179,7 +179,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({ onNavigateHome }) => {
 
         {/* Seção 6 */}
         <section className="space-y-3">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 border-b border-slate-150 dark:border-slate-800 pb-2">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-neutral-100 flex items-center gap-2 border-b border-slate-150 dark:border-neutral-800 pb-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#003876] text-white text-xs font-bold">6</span>
             Integração com APIs Oficiais e Termos do TikTok
           </h2>
@@ -195,7 +195,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({ onNavigateHome }) => {
 
         {/* Seção 7 */}
         <section className="space-y-3">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 border-b border-slate-150 dark:border-slate-800 pb-2">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-neutral-100 flex items-center gap-2 border-b border-slate-150 dark:border-neutral-800 pb-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#003876] text-white text-xs font-bold">7</span>
             Disponibilidade, Modificações e Foro
           </h2>
@@ -208,19 +208,19 @@ export const TermsPage: React.FC<TermsPageProps> = ({ onNavigateHome }) => {
         </section>
 
         {/* Seção 8: Contato */}
-        <section className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 space-y-2">
-          <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+        <section className="p-4 rounded-xl border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-[#141416] space-y-2">
+          <h3 className="text-xs font-bold text-slate-900 dark:text-neutral-100 flex items-center gap-1.5">
             <HelpCircle className="w-4 h-4 text-[#003876] dark:text-blue-400" />
             <span>Dúvidas e Contato Institucional</span>
           </h3>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
-            Para dúvidas relativas a estes Termos de Uso, esclarecimentos metodológicos ou solicitações acadêmicas, contate a coordenação do projeto pelo e-mail institucional: <span className="font-mono text-slate-800 dark:text-slate-200 font-semibold">contato@fatooufarsa.com.br</span> ou via repositório acadêmico do TCC.
+          <p className="text-xs text-slate-600 dark:text-neutral-400">
+            Para dúvidas relativas a estes Termos de Uso, esclarecimentos metodológicos ou solicitações acadêmicas, contate a coordenação do projeto pelo e-mail institucional: <span className="font-mono text-slate-800 dark:text-neutral-200 font-semibold">contato@fatooufarsa.com.br</span> ou via repositório acadêmico do TCC.
           </p>
         </section>
       </div>
 
       {/* Rodapé Interno da Página Legal */}
-      <div className="pt-6 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+      <div className="pt-6 border-t border-slate-200 dark:border-neutral-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
         <button
           onClick={onNavigateHome}
           className="font-semibold text-[#003876] dark:text-blue-400 hover:underline cursor-pointer"
@@ -235,7 +235,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({ onNavigateHome }) => {
               window.history.pushState(null, '', '/privacy');
               window.dispatchEvent(new PopStateEvent('popstate'));
             }}
-            className="hover:underline text-slate-700 dark:text-slate-300 font-medium"
+            className="hover:underline text-slate-700 dark:text-neutral-300 font-medium"
           >
             Política de Privacidade
           </a>

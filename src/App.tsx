@@ -27,7 +27,6 @@ import { SettingsModal } from './components/settings/SettingsModal';
 import { HistoryDrawer } from './components/dashboard/HistoryDrawer';
 import { NewAnalysisModal } from './components/dashboard/NewAnalysisModal';
 import { DirectFactCheckModal } from './components/factcheck/DirectFactCheckModal';
-import { ApiIntegrationsModal } from './components/integrations/ApiIntegrationsModal';
 import { TermsPage } from './components/legal/TermsPage';
 import { PrivacyPage } from './components/legal/PrivacyPage';
 
@@ -72,8 +71,6 @@ export default function App() {
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isNewAnalysisOpen, setIsNewAnalysisOpen] = useState(false);
   const [isDirectFactCheckOpen, setIsDirectFactCheckOpen] = useState(false);
-  const [isApiModalOpen, setIsApiModalOpen] = useState(false);
-  const [apiModalTab, setApiModalTab] = useState<'status' | 'apify' | 'tutorial' | 'tiktok_rules' | 'django_mvp'>('status');
 
   // Caso demo selecionado apenas quando usuário clica explicitamente nos presets didáticos
   const [selectedDemoId, setSelectedDemoId] = useState<string>('saude_vital');
@@ -108,21 +105,32 @@ export default function App() {
   });
 
   useEffect(() => {
-    try {
-      localStorage.setItem('fatooufarsa_theme_config', JSON.stringify(themeConfig));
-      const isDark =
-        themeConfig.mode === 'dark' ||
-        (themeConfig.mode === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const applyTheme = () => {
+      try {
+        localStorage.setItem('fatooufarsa_theme_config', JSON.stringify(themeConfig));
+        const isDark =
+          themeConfig.mode === 'dark' ||
+          (themeConfig.mode === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
 
-      if (isDark) {
-        document.documentElement.classList.remove('light');
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-        document.documentElement.classList.add('light');
+        if (isDark) {
+          document.documentElement.classList.remove('light');
+          document.documentElement.classList.add('dark');
+        } else {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.classList.add('light');
+        }
+      } catch (e) {
+        console.error(e);
       }
-    } catch (e) {
-      console.error(e);
+    };
+
+    applyTheme();
+
+    if (themeConfig.mode === 'auto' && typeof window !== 'undefined' && window.matchMedia) {
+      const media = window.matchMedia('(prefers-color-scheme: dark)');
+      const onMediaChange = () => applyTheme();
+      media.addEventListener('change', onMediaChange);
+      return () => media.removeEventListener('change', onMediaChange);
     }
   }, [themeConfig]);
 
@@ -304,7 +312,7 @@ export default function App() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {
       const msg =
-        err?.message || 'Não foi possível concluir a investigação pública no TikTok via Apify.';
+        err?.message || 'Não foi possível concluir a investigação pública no TikTok.';
       const code = err instanceof ApiClientError ? err.errorCode : undefined;
       setAnalysisError({ message: msg, errorCode: code });
       if (currentView !== 'home') {
@@ -338,7 +346,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#0b0b0c] text-slate-900 dark:text-neutral-100 flex flex-col font-sans transition-colors">
       <AppNavbar
         currentView={currentView}
         onNavigateHome={() => navigateTo('home')}
@@ -346,19 +354,8 @@ export default function App() {
         onNavigatePrivacy={() => navigateTo('privacy')}
         onOpenNewAnalysis={() => setIsNewAnalysisOpen(true)}
         onOpenDirectFactCheck={() => setIsDirectFactCheckOpen(true)}
-        onOpenApiModal={() => {
-          setApiModalTab('status');
-          setIsApiModalOpen(true);
-        }}
         onOpenHistory={() => setIsHistoryOpen(true)}
         historyCount={historyReports.length}
-        themeConfig={themeConfig}
-        onToggleTheme={() =>
-          setThemeConfig((prev) => ({
-            ...prev,
-            mode: prev.mode === 'dark' ? 'light' : 'dark',
-          }))
-        }
         onOpenSettings={() => setIsSettingsOpen(true)}
       />
 
@@ -376,10 +373,6 @@ export default function App() {
             analysisError={analysisError}
             onClearError={() => setAnalysisError(null)}
             onOpenDirectFactCheck={() => setIsDirectFactCheckOpen(true)}
-            onOpenApiModal={() => {
-              setApiModalTab('apify');
-              setIsApiModalOpen(true);
-            }}
           />
         ) : (
           <DashboardView
@@ -408,13 +401,13 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 py-5 px-4 sm:px-6 text-xs text-slate-500 dark:text-slate-400">
+      <footer className="border-t border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#0b0b0c] py-5 px-4 sm:px-6 text-xs text-slate-500 dark:text-neutral-400">
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="flex flex-col sm:flex-row items-center gap-2 text-center sm:text-left">
-            <span className="font-semibold text-slate-700 dark:text-slate-300">
+            <span className="font-semibold text-slate-700 dark:text-neutral-300">
               Fato ou Farsa — Plataforma de Verificação de Conteúdos do TikTok
             </span>
-            <span className="hidden sm:inline text-slate-300 dark:text-slate-700">•</span>
+            <span className="hidden sm:inline text-slate-300 dark:text-neutral-700">•</span>
             <span className="text-[11px]">
               Em conformidade com a LGPD (Lei 13.709/2018) e termos oficiais do TikTok
             </span>
@@ -427,31 +420,21 @@ export default function App() {
                 e.preventDefault();
                 navigateTo('terms');
               }}
-              className="text-slate-600 dark:text-slate-400 hover:text-[#003876] dark:hover:text-blue-400 hover:underline transition-colors cursor-pointer"
+              className="text-slate-600 dark:text-neutral-400 hover:text-[#003876] dark:hover:text-blue-400 hover:underline transition-colors cursor-pointer"
             >
               Termos de Uso
             </a>
-            <span className="text-slate-300 dark:text-slate-700">•</span>
+            <span className="text-slate-300 dark:text-neutral-700">•</span>
             <a
               href="/privacy"
               onClick={(e) => {
                 e.preventDefault();
                 navigateTo('privacy');
               }}
-              className="text-slate-600 dark:text-slate-400 hover:text-[#003876] dark:hover:text-blue-400 hover:underline transition-colors cursor-pointer"
+              className="text-slate-600 dark:text-neutral-400 hover:text-[#003876] dark:hover:text-blue-400 hover:underline transition-colors cursor-pointer"
             >
               Política de Privacidade
             </a>
-            <span className="text-slate-300 dark:text-slate-700">•</span>
-            <button
-              onClick={() => {
-                setApiModalTab('status');
-                setIsApiModalOpen(true);
-              }}
-              className="text-slate-600 dark:text-slate-400 hover:text-[#003876] dark:hover:text-blue-400 hover:underline transition-colors cursor-pointer"
-            >
-              Status das APIs
-            </button>
           </div>
         </div>
       </footer>
@@ -502,12 +485,6 @@ export default function App() {
       <DirectFactCheckModal
         isOpen={isDirectFactCheckOpen}
         onClose={() => setIsDirectFactCheckOpen(false)}
-      />
-
-      <ApiIntegrationsModal
-        isOpen={isApiModalOpen}
-        onClose={() => setIsApiModalOpen(false)}
-        initialTab={apiModalTab}
       />
     </div>
   );

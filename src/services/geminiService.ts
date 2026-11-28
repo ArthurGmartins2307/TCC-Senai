@@ -156,7 +156,7 @@ function buildUnavailableAiResult(err: any): AIAnalysisResult {
   const errorCode = err instanceof ApiClientError ? err.errorCode : undefined;
   const rawMsg =
     err?.message ||
-    'A verificação por Inteligência Artificial (Gemini) não pôde ser concluída no momento.';
+    'A verificação por Inteligência Artificial não pôde ser concluída no momento.';
 
   return {
     aiAvailable: false,
@@ -166,7 +166,7 @@ function buildUnavailableAiResult(err: any): AIAnalysisResult {
     classification: 'Dados insuficientes para concluir',
     confidenceScore: 0,
     confidenceLevel: 'Baixa',
-    evidenceSummary: `A verificação por Inteligência Artificial (Gemini) não pôde ser concluída: ${rawMsg}`,
+    evidenceSummary: `A verificação por Inteligência Artificial não pôde ser concluída: ${rawMsg}`,
     supportingObservations: [],
     alternativeExplanations: [],
     limitations: [
@@ -174,12 +174,12 @@ function buildUnavailableAiResult(err: any): AIAnalysisResult {
       'Nenhuma classificação automática por IA foi gerada para este relatório.',
     ],
     recommendedNextSteps: [
-      'Os dados públicos e métricas coletados via Apify permanecem preservados acima.',
-      'Tente reavaliar com IA novamente mais tarde ou verifique os limites da chave GEMINI_API_KEY.',
+      'Os dados públicos e métricas coletados do TikTok permanecem preservados acima.',
+      'Tente reavaliar com IA novamente mais tarde.',
     ],
     analyzedAspects: [],
     investigatedAt: new Date().toLocaleString('pt-BR'),
-    modelUsed: 'Gemini Indisponível',
+    modelUsed: 'IA Indisponível',
     requiresOfficialReport: false,
   };
 }
@@ -288,7 +288,7 @@ export async function investigateTikTokWithProgress(options: {
 
   onProgress?.({
     stage: 'starting_apify',
-    stageLabel: 'Iniciando coleta via Apify',
+    stageLabel: 'Iniciando coleta pública',
     stepIndex: 2,
     totalSteps: 7,
   });
@@ -332,7 +332,7 @@ export async function investigateTikTokWithProgress(options: {
 
   const runId = String(startResp.runId || '');
   if (!runId) {
-    throw new ApiClientError('Não foi possível iniciar a coleta via Apify.', 'apify_error');
+    throw new ApiClientError('Não foi possível iniciar a coleta de dados públicos.', 'apify_error');
   }
 
   onProgress?.({
@@ -363,7 +363,7 @@ export async function investigateTikTokWithProgress(options: {
   }
 
   throw new ApiClientError(
-    'A coleta no Apify excedeu o tempo de espera na interface. Tente novamente com um limite menor de vídeos.',
+    'A coleta dos dados públicos excedeu o tempo de espera na interface. Tente novamente com um limite menor de vídeos.',
     'execution_timeout',
     504
   );
