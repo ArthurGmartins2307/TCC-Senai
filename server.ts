@@ -4,11 +4,14 @@ import http from 'http';
 import dotenv from 'dotenv';
 import { spawn, spawnSync } from 'child_process';
 
+import { dispatchApiRoute } from './server/apiRouter.ts';
+
 dotenv.config();
 
 const app = express();
-const port = process.env.PORT || 3000;
-const PYTHON_PORT = process.env.PYTHON_BACKEND_PORT || 5001;
+const port = Number(process.env.PORT) || 3000;
+const PYTHON_PORT = Number(process.env.PYTHON_BACKEND_PORT) || 5001;
+let pythonBackendDisabled = false;
 
 // Inicia o backend Python Django se não estiver rodando e se Django estiver instalado
 let pythonProc: any = null;
@@ -20,10 +23,12 @@ const startPythonBackend = () => {
     try {
       const check = spawnSync('python3', ['-c', 'import django'], { timeout: 2000 });
       if (check.status !== 0) {
+        pythonBackendDisabled = true;
         console.log('[Full-Stack] Django não instalado no ambiente (Web/Node). Gateway Node.js ativo atendendo /api/* com 100% de paridade.');
         return;
       }
     } catch {
+      pythonBackendDisabled = true;
       return;
     }
 
@@ -33,14 +38,11 @@ const startPythonBackend = () => {
       env: { ...process.env, PYTHON_BACKEND_PORT: String(PYTHON_PORT) },
     });
     pythonProc.on('error', (err: any) => {
+      pythonBackendDisabled = true;
       console.log('[Full-Stack] Nota: Python Django indisponível, gateway Node ativo:', err.message);
     });
   });
 };
-
-startPythonBackend();
-
-import { dispatchApiRoute } from './server/apiRouter.ts';
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -68,6 +70,11 @@ app.all('/api/*', (req, res) => {
       res.status(500).json({ error: e?.message || 'Erro no gateway' });
     }
   };
+
+  if (pythonBackendDisabled) {
+    void handleInternal();
+    return;
+  }
 
   const bodyData = req.body ? JSON.stringify(req.body) : '';
 
@@ -143,6 +150,10 @@ app.use((req, res, next) => {
   next();
 });
 
+app.get('/healthz', (_req, res) => {
+  res.status(200).json({ ok: true, status: 'healthy', port });
+});
+
 app.use(express.static(distPath));
 app.use(express.static(publicPath));
 
@@ -157,6 +168,7 @@ app.get('*', (req, res) => {
   });
 });
 
-app.listen(port, () => {
-  console.log(`Servidor Fato ou Farsa operando na porta ${port} (Proxy -> Flask :${PYTHON_PORT})`);
+app.listen(port, '0.0.0.0', () => {
+  console.log(`Servidor Fato ou Farsa operando em http://0.0.0.0:${port}`);
+  startPythonBackend();
 });

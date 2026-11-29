@@ -94,7 +94,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
           >
             <LogoIcon
               size={38}
-              className="group-hover:scale-105 transition-transform drop-shadow-sm h-9 w-9 sm:h-10 sm:w-10"
+              className="hidden md:block group-hover:scale-105 transition-transform drop-shadow-sm h-9 w-9 sm:h-10 sm:w-10"
               altText="Fato ou Farsa — Ícone Oficial de Verificação"
             />
             <span className="flex items-baseline font-extrabold tracking-tight text-xl sm:text-2xl leading-none whitespace-nowrap">

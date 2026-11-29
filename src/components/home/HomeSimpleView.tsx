@@ -148,8 +148,8 @@ export const HomeSimpleView: React.FC<HomeSimpleViewProps> = ({
       <div className="text-center space-y-4 mb-8 sm:mb-10 w-full flex flex-col items-center">
         <div className="relative inline-flex items-center justify-center p-2 rounded-2xl transition-transform hover:scale-105 duration-300">
           <LogoIcon
-            size={124}
-            className="h-28 sm:h-36 md:h-40 w-auto drop-shadow-xl"
+            size={104}
+            className="h-20 sm:h-28 md:h-32 w-auto drop-shadow-xl"
             altText="Fato ou Farsa — Ícone Oficial de Verificação"
           />
         </div>

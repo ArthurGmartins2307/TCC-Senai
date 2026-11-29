@@ -7,11 +7,11 @@
 import { ThinkingLevel, Type } from '@google/genai';
 import {
   GEMINI_ACTIVE_MODEL,
-  ParsedGeminiError,
   callGeminiWithRetry,
   createGeminiClient,
   parseGeminiApiError,
 } from './geminiClient.ts';
+import type { ParsedGeminiError } from './geminiClient.ts';
 
 function buildUnavailableAnalysis(parsedErr: ParsedGeminiError) {
   return {
