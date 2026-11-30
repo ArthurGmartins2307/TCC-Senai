@@ -87,6 +87,157 @@ A plataforma conta com arquitetura completa de backend em **Python 3 + Django 5 
 
 ---
 
+## Integração com TikTok utilizando Apify
+
+O **Fato ou Farsa** utiliza a plataforma [Apify](https://apify.com/) como intermediária para obter informações públicas do TikTok.
+
+Essa alternativa foi adotada porque a integração depende de uma API de terceiros, sem exigir que o usuário conecte sua própria conta TikTok ou que o proprietário do perfil analisado autorize o acesso.
+
+A solução permite consultar perfis públicos e vídeos individuais por meio de requisições realizadas pelo backend.
+
+### 1. Criação da conta na Apify
+
+Primeiramente, foi necessário criar uma conta na plataforma Apify, responsável por disponibilizar ferramentas de coleta e consulta de dados.
+
+1. Acessar o site oficial: https://apify.com/
+2. Criar uma conta ou entrar utilizando uma conta existente.
+3. Acessar o painel de controle da plataforma.
+
+**Imagem 1 — Página inicial da Apify**
+
+<!-- Adicionar captura de tela em: docs/images/apify-home.png -->
+
+![Página inicial da Apify](docs/images/apify-home.png)
+
+### 2. Geração do Personal API Token
+
+Após entrar na plataforma, foi necessário gerar uma credencial para permitir que o backend do Fato ou Farsa se comunique com a API da Apify.
+
+Procedimento:
+
+1. Acessar as configurações da conta.
+2. Entrar na seção **API & Integrations**.
+3. Localizar a área **Personal API tokens**.
+4. Selecionar a opção para criar um novo token.
+5. Definir uma identificação para a credencial, como `FatoOuFarsa-Django`.
+6. Confirmar a criação e copiar o token gerado.
+
+O token funciona como uma credencial de autenticação da conta Apify. Ele não é uma chave fornecida pelo próprio TikTok.
+
+**Imagem 2 — Configurações de API e integrações**
+
+<!-- Adicionar captura de tela em: docs/images/apify-integrations.png -->
+
+![Configurações de API da Apify](docs/images/apify-integrations.png)
+
+**Imagem 3 — Criação do Personal API Token**
+
+<!-- Adicionar captura de tela em: docs/images/apify-token.png -->
+
+![Criação do token](docs/images/apify-token.png)
+
+> **Importante:** a Apify exibe o valor completo do token somente no momento de sua criação. Portanto, ele deve ser armazenado em local seguro e nunca publicado no GitHub.
+
+### 3. Escolha do serviço de coleta do TikTok
+
+Com a conta configurada, foi selecionado o Actor **TikTok API - Profiles, Videos & Comments**, desenvolvido por Social Scrapers e disponibilizado na Apify Store.
+
+Link: https://apify.com/socialscrapers/tiktok-api
+
+Esse serviço permite consultar diferentes informações públicas do TikTok:
+
+| Consulta | Informações disponíveis |
+|---|---|
+| Perfil | Seguidores, seguindo, curtidas, quantidade de vídeos e informações do perfil. |
+| Vídeos do perfil | Visualizações, curtidas, comentários, compartilhamentos e publicações. |
+| Vídeo individual | Informações e métricas de um vídeo específico. |
+| Comentários | Comentários públicos e respostas disponíveis. |
+
+**Imagem 4 — Actor selecionado na Apify Store**
+
+<!-- Adicionar captura de tela em: docs/images/apify-tiktok-actor.png -->
+
+![Actor TikTok API na Apify Store](docs/images/apify-tiktok-actor.png)
+
+### 4. Configuração da credencial no projeto
+
+Após obter o token, foi necessário disponibilizá-lo ao backend Django por meio de uma variável de ambiente.
+
+Na raiz do backend, no arquivo `.env`, foi adicionada a seguinte configuração:
+
+```env
+APIFY_API_TOKEN=seu_token_aqui
+```
+
+O valor real deve ser substituído pelo token gerado na plataforma.
+
+No arquivo `.env.example`, a variável deve ser documentada sem expor a credencial:
+
+```env
+APIFY_API_TOKEN=
+```
+
+O arquivo `.env` deve permanecer no `.gitignore`, impedindo que a chave seja enviada ao repositório público.
+
+### 5. Comunicação entre o Django e a Apify
+
+A arquitetura prevista para a integração utiliza o Django como intermediário entre o usuário e a Apify.
+
+O funcionamento geral é:
+
+1. O usuário informa o nome de um perfil público ou o link de um vídeo.
+2. O frontend encaminha a solicitação ao backend Django.
+3. O backend autentica a requisição utilizando o `APIFY_API_TOKEN`.
+4. A Apify consulta as informações públicas solicitadas.
+5. Os dados retornam ao backend em formato JSON.
+6. O Fato ou Farsa organiza os dados para as análises estatísticas e verificações realizadas pela plataforma.
+
+**Fluxo da integração:**
+
+```text
+Usuário
+   |
+   v
+Frontend - React
+   |
+   v
+Backend - Django
+   |
+   | Autenticação com API Token
+   v
+Apify - TikTok API
+   |
+   | Dados públicos em JSON
+   v
+Backend - Django
+   |
+   v
+Análise estatística e verificação com IA
+   |
+   v
+Resultado no Fato ou Farsa
+```
+
+### 6. Segurança e observações
+
+- O token da Apify deve permanecer exclusivamente no backend.
+- Nunca inserir credenciais em arquivos públicos ou no código do frontend.
+- Consultas dependem da disponibilidade dos dados públicos e das limitações do serviço.
+- A Apify é uma plataforma de terceiros; o Actor escolhido não representa uma API oficial do TikTok.
+- O uso dos dados deve respeitar os termos aplicáveis, a legislação de proteção de dados e os limites do serviço contratado.
+
+### Referências
+
+- [Apify — Documentação oficial de integração com a API](https://docs.apify.com/integrations/api)
+- [Apify — Documentação da API REST](https://docs.apify.com/api)
+- [Apify Store — TikTok API - Profiles, Videos & Comments](https://apify.com/socialscrapers/tiktok-api)
+- [Apify — Documentação da API do Actor](https://apify.com/socialscrapers/tiktok-api/api)
+
+---
+
+**Observação:** a obtenção do token e a escolha do Actor são etapas de preparação. A integração efetiva com o backend depende da implementação e dos testes das requisições à API.
+
+---
 ## ⚙️ Configuração de Ambiente (.env do Servidor)
 
 Defina as variáveis exclusivamente no `.env` do servidor (nunca no código-fonte nem no frontend):
